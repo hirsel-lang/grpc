@@ -5,7 +5,7 @@
 set -euo pipefail
 GRPC_GO=00dd8b419bbd7a4b531a757bfd1b9a020a3b6169
 TONIC_COMMIT=c7e68c59d40ee667ec09cbe9e056a440fc58550d
-PROTO_COMMIT=0e95afc9c0316d11cfd6e09ee550447324945f5e
+PROTO_COMMIT=f0bc84e59ec28f3c87ba90b42d0f4a683061a29c
 GRPCURL_VERSION=v1.9.3
 mkdir -p "$1"
 cd "$1"
@@ -38,4 +38,4 @@ dir=$PWD
     hirsel build proto/protoc_gen --locked -o "$dir/bin/protoc-gen-hirsel"
 } >&2
 printf '%s\n' "GO_CLIENT=$dir/bin/client" "GO_SERVER=$dir/bin/server" "GRPCURL=$dir/bin/grpcurl" \
-    "TONIC=$dir/tonic" "PROTOC=$dir/protoc/bin/protoc" "PROTOC_GEN_HIRSEL=$dir/bin/protoc-gen-hirsel"
+    "TONIC=$dir/tonic" "PROTO=$dir/proto" "PROTOC=$dir/protoc/bin/protoc" "PROTOC_GEN_HIRSEL=$dir/bin/protoc-gen-hirsel"

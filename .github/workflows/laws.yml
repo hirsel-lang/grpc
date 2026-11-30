@@ -75,4 +75,6 @@ jobs:
       - name: Check the generated example sources against the generator
         run: tools/check-generated "$PROTOC" "$PROTOC_GEN_HIRSEL"
       - name: Run the interop matrix against grpc-go, tonic and grpcurl
-        run: tools/interop | tee "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          tools/interop | tee "$GITHUB_STEP_SUMMARY"

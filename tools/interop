@@ -4,10 +4,11 @@
 # grpcurl against the health and test services; and the answer to a malformed grpc-timeout
 # compared with grpc-go's. Prints one line per row and fails if any row failed.
 # Needs hirsel, curl and openssl on PATH, and the peers named by GO_CLIENT, GO_SERVER (grpc-go
-# interop/client and interop/server), TONIC (a tonic checkout with interop built) and GRPCURL.
+# interop/client and interop/server), TONIC (a tonic checkout with interop built), GRPCURL and
+# PROTO (a hirsel-lang/proto checkout, whose runtime the generated code is built against).
 set -Euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-: "${GO_CLIENT:?}" "${GO_SERVER:?}" "${TONIC:?}" "${GRPCURL:?}"
+: "${GO_CLIENT:?}" "${GO_SERVER:?}" "${TONIC:?}" "${GRPCURL:?}" "${PROTO:?}"
 tonic_bin=${TONIC_BIN:-$TONIC/target/debug}
 scratch=$(mktemp -d)
 pids=()
@@ -28,7 +29,11 @@ read -r _ _ digest <<< "$packed"
 [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { printf '%s\n' "$packed" >&2; exit 1; }
 mkdir "$scratch/consumer" "$scratch/run"
 mv "$scratch/grpc.hpkg" "$scratch/consumer/"
-sed "s/@GRPC_ROOT@/$digest/" "$root/examples/interop/hirsel.hcfg.in" > "$scratch/consumer/hirsel.hcfg"
+packed=$(hirsel pack "$PROTO/proto" --output "$scratch/consumer/proto.hpkg" | head -n 1)
+read -r _ _ proto_digest <<< "$packed"
+[[ $proto_digest =~ ^sha256:[0-9a-f]{64}$ ]] || { printf '%s\n' "$packed" >&2; exit 1; }
+sed "s/@GRPC_ROOT@/$digest/; s/@PROTO_ROOT@/$proto_digest/" "$root/examples/interop/hirsel.hcfg.in" \
+    > "$scratch/consumer/hirsel.hcfg"
 cp -r "$root/examples/interop/main.hirsel" "$root/examples/interop/health.hirsel" \
     "$root/examples/interop/grpc" "$scratch/consumer/"
 hirsel lock "$scratch/consumer"

@@ -18,7 +18,6 @@ pkg_v1.Package(
             root: "sha256:22a19743c0ee4df8808142dbddf326b8745817aef60c5e963cadafd840c42866",
             locator: Registry("https://pkg.hirsel.ai"), authority: [Net, Clock, Tasks, Secret])),
         ("proto", Published(package: "hirsel.ai/proto", major: 1,
-            root: "sha256:bca240024ab4924ca80956d60214dc3f60f2b0e205be122a71a1989c68a63c9c",
-            locator: Registry("https://pkg.hirsel.ai"), authority: [])),
+            root: "@PROTO_ROOT@", locator: Archive("proto.hpkg"), authority: [])),
     ],
 )
