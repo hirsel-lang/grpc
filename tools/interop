@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# The gRPC interop law: the standard interop test cases (grpc/doc/interop-test-descriptions.md)
+# between examples/interop and grpc-go and tonic, in both directions, over cleartext and TLS;
+# grpcurl against the health and test services; and the answer to a malformed grpc-timeout
+# compared with grpc-go's. Prints one line per row and fails if any row failed.
+# Needs hirsel, curl and openssl on PATH, and the peers named by GO_CLIENT, GO_SERVER (grpc-go
+# interop/client and interop/server), TONIC (a tonic checkout with interop built) and GRPCURL.
+set -Euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+: "${GO_CLIENT:?}" "${GO_SERVER:?}" "${TONIC:?}" "${GRPCURL:?}"
+tonic_bin=${TONIC_BIN:-$TONIC/target/debug}
+scratch=$(mktemp -d)
+pids=()
+cleanup() {
+    for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+    rm -rf -- "$scratch"
+}
+trap cleanup EXIT
+failed=0
+row() { # row <result> <name>
+    printf '%s | %s\n' "$1" "$2"
+    [[ $1 == pass ]] || failed=1
+}
+
+set -e
+packed=$(hirsel pack "$root" --output "$scratch/grpc.hpkg" | head -n 1)
+read -r _ _ digest <<< "$packed"
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { printf '%s\n' "$packed" >&2; exit 1; }
+mkdir "$scratch/consumer" "$scratch/run"
+mv "$scratch/grpc.hpkg" "$scratch/consumer/"
+sed "s/@GRPC_ROOT@/$digest/" "$root/examples/interop/hirsel.hcfg.in" > "$scratch/consumer/hirsel.hcfg"
+cp -r "$root/examples/interop/main.hirsel" "$root/examples/interop/health.hirsel" \
+    "$root/examples/interop/grpc" "$scratch/consumer/"
+hirsel lock "$scratch/consumer"
+run=$scratch/run
+build() { # build <output> [extra Net rules]
+    hirsel build "$scratch/consumer" --locked \
+        --grant "Net=Listen 127.0.0.1/32 1-65535;Connect 127.0.0.1/32 1-65535$2" --grant Tasks \
+        --grant Clock --grant Random --grant Stdout --dir "$run" -o "$1" > /dev/null
+}
+build "$scratch/grpc-serve" ""
+
+# start <name> <argv...>: start a Hirsel server and set port to the first line it prints.
+start() {
+    local name=$1
+    shift
+    (cd "$run" && exec "$@" > "$name.port" 2> "$name.err") &
+    pids+=($!)
+    read -r -t 30 port < <(tail -F "$run/$name.port" 2> /dev/null | head -n 1) || {
+        cat "$run/$name.err" >&2
+        exit 1
+    }
+}
+# peer <port> <dir> <argv...>: start another implementation's server and wait for it to accept.
+peer() {
+    local port=$1 dir=$2 pid
+    shift 2
+    (cd "$dir" && exec "$@" > "$run/peer-$port.log" 2>&1) &
+    pid=$!
+    pids+=("$pid")
+    for _ in {1..400}; do
+        kill -0 "$pid" 2> /dev/null || break
+        if (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; then
+            return 0
+        fi
+        sleep 0.05
+    done
+    printf 'no peer accepted on port %s\n' "$port" >&2
+    cat "$run/peer-$port.log" >&2
+    exit 1
+}
+start clear "$scratch/grpc-serve" serve clear
+clear=$port
+start tls "$scratch/grpc-serve" serve tls
+tls=$port
+set +e
+
+go_cases="empty_unary large_unary client_streaming server_streaming ping_pong empty_stream
+    timeout_on_sleeping_server cancel_after_begin cancel_after_first_response
+    status_code_and_message special_status_message custom_metadata unimplemented_method
+    unimplemented_service"
+# tonic's own list (interop/test.sh).
+tonic_cases=empty_unary,large_unary,client_streaming,server_streaming,ping_pong,empty_stream
+tonic_cases+=,status_code_and_message,special_status_message,custom_metadata
+tonic_cases+=,unimplemented_method,unimplemented_service
+hirsel_cases=$tonic_cases,timeout_on_sleeping_server
+
+# Other clients against the Hirsel server.
+go_client() { # go_client <label> <flags...>
+    local label=$1 name
+    shift
+    for name in $go_cases; do
+        if timeout 60 "$GO_CLIENT" "--test_case=$name" "$@" > "$run/go-$name.log" 2>&1; then
+            row pass "grpc-go client -> Hirsel server, $label: $name"
+        else
+            row FAIL "grpc-go client -> Hirsel server, $label: $name"
+            tail -n 5 "$run/go-$name.log" >&2
+        fi
+    done
+}
+go_client cleartext --server_host=127.0.0.1 "--server_port=$clear"
+go_client TLS --server_host=127.0.0.1 "--server_port=$tls" --use_tls --use_test_ca \
+    "--ca_file=$run/ca.pem" --server_host_override=localhost
+
+tonic_client() { # tonic_client <label> <flags...>
+    local label=$1
+    shift
+    if (cd "$TONIC" && timeout 120 "$tonic_bin/client" --codec=prost "--test_case=$tonic_cases" "$@") \
+        > "$run/tonic-client.log" 2>&1; then
+        row pass "tonic client -> Hirsel server, $label: $tonic_cases"
+    else
+        row FAIL "tonic client -> Hirsel server, $label"
+        tail -n 30 "$run/tonic-client.log" >&2
+    fi
+}
+tonic_client cleartext --server_host=127.0.0.1 "--server_port=$clear"
+tonic_client TLS --server_host=localhost "--server_port=$tls" --use_tls=true "--ca_file=$run/ca.pem"
+
+# grpcurl reads the schemas and calls the health and test services.
+schemas=$root/examples/interop/schemas
+got=$("$GRPCURL" -plaintext -import-path "$schemas" -proto health.proto "127.0.0.1:$clear" \
+    grpc.health.v1.Health/Check 2>&1 | tr -d ' \n')
+if [[ $got == '{"status":"SERVING"}' ]]; then
+    row pass "grpcurl -> Hirsel server: grpc.health.v1.Health/Check is SERVING"
+else
+    row FAIL "grpcurl -> Hirsel server: grpc.health.v1.Health/Check answered $got"
+fi
+got=$("$GRPCURL" -plaintext -import-path "$schemas" -proto grpc/testing/test.proto \
+    -d '{"response_size": 3}' "127.0.0.1:$clear" grpc.testing.TestService/UnaryCall 2>&1 | tr -d ' \n')
+if [[ $got == '{"payload":{"body":"AAAA"}}' ]]; then
+    row pass "grpcurl -> Hirsel server: TestService/UnaryCall returns three zero bytes"
+else
+    row FAIL "grpcurl -> Hirsel server: TestService/UnaryCall answered $got"
+fi
+
+# The Hirsel client against the other servers. tonic's test certificate names
+# *.test.google.fr; both servers use it for TLS.
+data=$TONIC/interop/data
+plain=$((20000 + RANDOM % 10000))
+peer "$plain" "$run" "$GO_SERVER" "--port=$plain"
+peer $((plain + 1)) "$run" "$GO_SERVER" "--port=$((plain + 1))" --use_tls \
+    "--tls_cert_file=$data/server1.pem" "--tls_key_file=$data/server1.key"
+peer $((plain + 2)) "$TONIC" "$tonic_bin/server" --codec=prost "--port=$((plain + 2))"
+peer $((plain + 3)) "$TONIC" "$tonic_bin/server" --codec=prost "--port=$((plain + 3))" --use_tls=true
+cp "$data/ca.pem" "$run/peer-ca.pem"
+roots=$(sha256sum "$run/peer-ca.pem" | cut -d' ' -f1)
+if ! build "$scratch/grpc-call" ";Tls foo.test.google.fr 1-65535 Roots=sha256:$roots"; then
+    row FAIL "the Hirsel client did not build"
+fi
+hirsel_client() { # hirsel_client <label> <port> <mode...>
+    local label=$1 port=$2 line
+    shift 2
+    (cd "$run" && timeout 120 "$scratch/grpc-call" call "$port" "$@" "$hirsel_cases") \
+        > "$run/hirsel-client.log" 2>&1
+    if ! grep -q . "$run/hirsel-client.log"; then
+        row FAIL "Hirsel client -> $label: no output"
+    fi
+    while read -r line; do
+        case $line in
+            "ok "*) row pass "Hirsel client -> $label: ${line#ok }" ;;
+            *) row FAIL "Hirsel client -> $label: $line" ;;
+        esac
+    done < "$run/hirsel-client.log"
+}
+hirsel_client "grpc-go server, cleartext" "$plain" clear
+hirsel_client "grpc-go server, TLS" $((plain + 1)) tls foo.test.google.fr peer-ca.pem
+hirsel_client "tonic server, cleartext" $((plain + 2)) clear
+hirsel_client "tonic server, TLS" $((plain + 3)) tls foo.test.google.fr peer-ca.pem
+
+# A malformed grpc-timeout. grpc-go's answer is the oracle; the Hirsel server must give the
+# same HTTP status and grpc-status.
+bad_timeout() { # prints "<http status> <grpc-status>"
+    curl -s --http2-prior-knowledge -o /dev/null -D - -X POST -H 'content-type: application/grpc' \
+        -H 'te: trailers' -H 'grpc-timeout: 5x' --data-binary '' \
+        "http://127.0.0.1:$1/grpc.testing.TestService/EmptyCall" | tr -d '\r' |
+        awk 'NR == 1 { http = $2 } tolower($1) == "grpc-status:" { status = $2 } END { print http, status }'
+}
+theirs=$(bad_timeout "$plain")
+ours=$(bad_timeout "$clear")
+printf 'seen | grpc-go answers grpc-timeout "5x" with HTTP %s and grpc-status %s\n' $theirs
+if [[ -n $theirs && $ours == "$theirs" ]]; then
+    row pass "malformed grpc-timeout: the Hirsel server answers as grpc-go does ($ours)"
+else
+    row FAIL "malformed grpc-timeout: Hirsel answered '$ours', grpc-go '$theirs'"
+fi
+exit "$failed"

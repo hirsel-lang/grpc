@@ -1,0 +1,484 @@
+// The gRPC client (PROTOCOL-HTTP2, requests and the client's reading of responses): a
+// Channel is one HTTP/2 connection, a ClientStream one call on it. h2 owns the deadline
+// timer, RST_STREAM(CANCEL) at expiry or drop, and keepalive; this file builds no timer.
+/// How a channel connects. tls false is prior-knowledge cleartext HTTP/2. authority is
+/// the :authority of every call; empty means the target's name.
+pub type ChannelConfig {
+    tls: bool,
+    authority: String,
+    connection: h2.conn.Options
+}
+
+/// TLS, the target's name as :authority, h2's default connection settings.
+pub fn channel_config() -> ChannelConfig {
+    ChannelConfig(tls: true, authority: "", connection: h2.conn.options())
+}
+
+/// One HTTP/2 connection carrying calls. Dropping it ends the connection and every call.
+pub opaque type Channel {
+    connection: h2.conn.Connection,
+    client: h2.conn.Client,
+    clock: Clock,
+    tls: bool,
+    authority: String
+}
+
+/// One call. Dropping it resets the stream with CANCEL.
+pub opaque type ClientStream {
+    stream: Option[h2.conn.Stream],
+    deframer: wire.Deframer,
+    /// The DATA being de-framed and how far into it the de-framer is.
+    data: Bytes,
+    at: u64,
+    /// Messages de-framed while send was finding out how the call ended.
+    ready: List[Bytes],
+    ready_at: u64,
+    head_seen: bool,
+    headers: List[(String, Bytes)],
+    ended: Option[Status]
+}
+
+const USER_AGENT: String = "grpc-hirsel/1.0.0"
+
+/// Connects a channel. A connection that cannot be made is UNAVAILABLE.
+pub fn channel(n: Net, tasks: Tasks, clock: Clock, t: h2.conn.Target, cfg: ChannelConfig,
+    until: Until) -> Result[Channel, Status] waits {
+    let made = if cfg.tls {
+        h2.conn.connect(n, tasks, clock, t, clone(cfg.connection), until)
+    } else {
+        h2.conn.connect_cleartext(n, tasks, clock, t, clone(cfg.connection), until)
+    }
+    let authority = if cfg.authority == "" {
+        string.from(t.name)
+    } else {
+        string.from(cfg.authority)
+    }
+    match take made {
+        Ok((take connection, take client)) => Ok(Channel(connection: take connection,
+            client: take client, clock: clock, tls: cfg.tls, authority: take authority)),
+        Error(e) => Error(transport_status(e)),
+    }
+}
+
+/// Sends GOAWAY, lets live calls finish until until, and closes the connection.
+pub fn close(take ch: Channel, until: Until) waits {
+    let Channel(connection: take connection, ..) = take ch
+    let _ = h2.conn.close(take connection, until)
+}
+
+// ---------------------------------------------------------------------------------------
+// Status derivation.
+fn text(code: Code, message: String) -> Status {
+    status(code, message)
+}
+
+/// The status for a transport error on a stream, in the protocol's order: a reset maps by
+/// its code, a GOAWAY that leaves the stream unprocessed is UNAVAILABLE, a passed deadline
+/// is DEADLINE_EXCEEDED, and a lost connection is UNAVAILABLE.
+fn transport_status(e: h2.conn.Error) -> Status {
+    match e {
+        Stream(_, code) => text(wire.reset_code(code), "stream reset by the peer"),
+        GoAway(_, _) => text(Unavailable, "connection closed by GOAWAY"),
+        Timeout => text(DeadlineExceeded, "deadline exceeded"),
+        Refused(_) => text(Unavailable, "stream refused"),
+        NoRoom(_) => text(ResourceExhausted, "no room for the call"),
+        Net(_) => text(Unavailable, "connection failed"),
+        NoAlpn => text(Unavailable, "the server did not select h2"),
+        Protocol(_) => text(Unavailable, "HTTP/2 protocol error"),
+        Closed => text(Unavailable, "connection closed"),
+    }
+}
+
+fn field(f: h2.hpack.Fields, name: Bytes) -> Option[Bytes] {
+    match h2.hpack.find(f, name) {
+        Some(i) => Some(clone(h2.hpack.value(f, i))),
+        None => None,
+    }
+}
+
+fn decimal(v: Bytes) -> Option[u64] {
+    let n = list.len(v)
+    if n == 0 || n > 9 {
+        return None
+    }
+    let mut out: u64 = 0
+    for c in v {
+        if c < b'0' || c > b'9' {
+            return None
+        }
+        let digit: u64 = int.widen(c - b'0')
+        out = out * 10 + digit
+    }
+    Some(out)
+}
+
+fn is_grpc_content_type(v: Bytes) -> bool {
+    let base = b"application/grpc"
+    let n = list.len(base)
+    if list.len(v) < n || list.slice(v, 0, n) != base {
+        return false
+    }
+    list.len(v) == n || v[n] == b'+' || v[n] == b';'
+}
+
+/// The metadata among received fields: everything but pseudo-fields, grpc-* and
+/// content-type. None if a -bin value is not base64.
+fn metadata_of(f: h2.hpack.Fields) -> Option[List[(String, Bytes)]] {
+    let mut out: List[(String, Bytes)] = list.new()
+    for i in 0u64 .. h2.hpack.count(f) {
+        let name = h2.hpack.name(f, i)
+        if list.len(name) == 0 || name[0] == b':' || wire.is_reserved(name) {
+            continue
+        }
+        let value = wire.decode_value(name, h2.hpack.value(f, i))?
+        let key = match string.from_utf8(clone(name)) {
+            Ok(take k) => take k,
+            Error(_) => continue,
+        }
+        list.push(mut out, (take key, take value))
+    }
+    Some(take out)
+}
+
+/// The status in a final HEADERS (trailers, or a trailers-only response). grpc-status is
+/// authoritative; without it a clean end is INTERNAL.
+fn trailer_status(f: h2.hpack.Fields) -> Status {
+    let number = match field(f, b"grpc-status") {
+        None => return text(Internal, "the stream ended without grpc-status"),
+        Some(take v) => match decimal(v) {
+            Some(n) => n,
+            None => return text(Internal, "malformed grpc-status"),
+        },
+    }
+    let message = match field(f, b"grpc-message") {
+        Some(take v) => wire.decode_message(v),
+        None => string.new(),
+    }
+    let metadata = match metadata_of(f) {
+        Some(take md) => take md,
+        None => return text(Internal, "malformed binary metadata in trailers"),
+    }
+    let code = if number > 16 {
+        Unknown
+    } else {
+        code_of(int.narrow(number))
+    }
+    Status(code: take code, message: take message, metadata: take metadata)
+}
+
+/// What a response head says before any message: None to carry on, or the status that
+/// ends the call. A head without grpc-status that is not :status 200 maps by the HTTP
+/// table, and a 200 that is not gRPC is UNKNOWN (the table's last row).
+fn head_status(f: h2.hpack.Fields, end_stream: bool) -> Option[Status] {
+    if let Some(_) = h2.hpack.find(f, b"grpc-status") {
+        if end_stream {
+            return Some(trailer_status(f))
+        }
+    }
+    let http = match field(f, b":status") {
+        Some(take v) => match decimal(v) {
+            Some(n) => n,
+            None => return Some(text(Internal, "malformed :status")),
+        },
+        None => return Some(text(Internal, "response without :status")),
+    }
+    if http != 200 {
+        let mut message = string.from("HTTP status ")
+        string.push_u64(mut message, http)
+        return Some(text(wire.http_code(http), message))
+    }
+    let grpc_type = match field(f, b"content-type") {
+        Some(take v) => is_grpc_content_type(v),
+        None => false,
+    }
+    if !grpc_type {
+        return Some(text(Unknown, "the response is not application/grpc"))
+    }
+    if end_stream {
+        return Some(trailer_status(f))
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------------------
+// Calls.
+fn push_field(mut f: h2.hpack.Fields, name: String, value: Bytes) {
+    h2.hpack.push(mut f, string.as_bytes(name), value, false)
+}
+
+/// The request head of a call (PROTOCOL-HTTP2 "Requests"), pseudo-fields first.
+fn request_head(ch: Channel, path: String, o: CallOptions, now_ns: u64) -> Result[h2.hpack.Fields,
+    Status] {
+    let mut room: u64 = 256 + string.byte_len(path) + string.byte_len(ch.authority)
+    for i in 0u64 .. list.len(o.metadata) {
+        room += string.byte_len(o.metadata[i].0) + list.len(o.metadata[i].1) * 2 + 8
+    }
+    let mut f = match h2.hpack.fields(room, list.len(o.metadata) + 9) {
+        Ok(take f) => take f,
+        Error(_) => return Error(text(ResourceExhausted, "no room for the request head")),
+    }
+    push_field(mut f, ":method", b"POST")
+    push_field(mut f, ":scheme", if ch.tls {
+        b"https"
+    } else {
+        b"http"
+    })
+    push_field(mut f, ":path", string.as_bytes(path))
+    push_field(mut f, ":authority", string.as_bytes(ch.authority))
+    push_field(mut f, "content-type", b"application/grpc")
+    push_field(mut f, "te", b"trailers")
+    push_field(mut f, "user-agent", string.as_bytes(USER_AGENT))
+    push_field(mut f, "grpc-accept-encoding", b"identity")
+    if let Some(deadline) = o.deadline_ns {
+        push_field(mut f, "grpc-timeout", string.as_bytes(wire.encode_timeout(deadline - now_ns)))
+    }
+    for i in 0u64 .. list.len(o.metadata) {
+        let key = string.as_bytes(o.metadata[i].0)
+        let mut value: Bytes = list.new()
+        wire.encode_value(key, o.metadata[i].1, mut value)
+        h2.hpack.push(mut f, key, value, false)
+    }
+    Ok(take f)
+}
+
+/// Opens a call on path ("/package.Service/Method"). Metadata that breaks the rules is
+/// INVALID_ARGUMENT and a deadline already passed is DEADLINE_EXCEEDED, both before any
+/// stream opens.
+pub fn open(ch: Channel, path: String, o: CallOptions) -> Result[ClientStream, Status] waits {
+    if let Error(_) = wire.check_metadata(o.metadata) {
+        return Error(text(InvalidArgument, "metadata key or value is not allowed"))
+    }
+    let now_ns = host.mono_ns(ch.clock)
+    let until = match o.deadline_ns {
+        Some(deadline) => {
+            if deadline <= now_ns {
+                return Error(text(DeadlineExceeded, "deadline exceeded"))
+            }
+            At(ch.clock, deadline)
+        },
+        None => Never,
+    }
+    let head = request_head(ch, path, o, now_ns)?
+    match h2.conn.open(ch.client, head, false, until) {
+        Ok(take stream) => Ok(ClientStream(stream: Some(take stream), deframer: wire.deframer(
+            o.message_max), data: list.new(), at: 0, ready: list.new(), ready_at: 0,
+            head_seen: false, headers: list.new(), ended: None)),
+        Error(e) => Error(transport_status(e)),
+    }
+}
+
+/// Ends the call locally with st, resetting the stream if it is still held.
+fn end_with(mut s: ClientStream, take st: Status) waits {
+    if let Some(take stream) = core.replace(mut s.stream, None) {
+        h2.conn.cancel(take stream)
+    }
+    s.ended = Some(take st)
+}
+
+/// Sends one message. If the call has already ended, the error is its status, whose code
+/// is Ok when the server finished cleanly without reading the rest; recv still returns
+/// the messages that arrived before the end.
+pub fn send(mut s: ClientStream, message: Bytes) -> Result[(), Status] waits {
+    let mut framed: Bytes = list.with_capacity(list.len(message) + wire.PREFIX_LEN)
+    wire.put_message(message, mut framed)
+    write(mut s, framed, false)
+}
+
+/// Ends the request side. The server's messages and status are still read with recv.
+pub fn close_send(mut s: ClientStream) -> Result[(), Status] waits {
+    let nothing: Bytes = list.new()
+    match write(mut s, nothing, true) {
+        Ok(()) => Ok(()),
+        Error(st) => if st.code == Ok {
+            Ok(())
+        } else {
+            Error(take st)
+        },
+    }
+}
+
+fn write(mut s: ClientStream, body: Bytes, end_stream: bool) -> Result[(), Status] waits {
+    if let Some(st) = s.ended {
+        return Error(clone(st))
+    }
+    let written = match s.stream {
+        Some(stream) => h2.conn.write(stream, body, end_stream),
+        None => Error(Closed),
+    }
+    match take written {
+        Ok(()) => Ok(()),
+        Error(Timeout) => {
+            end_with(mut s, text(DeadlineExceeded, "deadline exceeded"))
+            Error(text(DeadlineExceeded, "deadline exceeded"))
+        },
+        Error(_) => {
+            // The stream stopped taking writes: the peer ended or reset it. How the call
+            // ended is in what the peer sent, so read to the end, keeping the messages.
+            loop {
+                match pull(mut s) {
+                    Ok(Some(take m)) => list.push(mut s.ready, take m),
+                    Ok(None) => return Error(text(Ok, "")),
+                    Error(take st) => return Error(take st),
+                }
+            }
+        },
+    }
+}
+
+/// The next message, or None when the call ended with OK trailers. Every other end is
+/// the call's Status; after the end, recv repeats it.
+pub fn recv(mut s: ClientStream) -> Result[Option[Bytes], Status] waits {
+    if s.ready_at < list.len(s.ready) {
+        let m: Bytes = core.replace(mut s.ready[s.ready_at], list.new())
+        s.ready_at += 1
+        return Ok(Some(take m))
+    }
+    pull(mut s)
+}
+
+fn pull(mut s: ClientStream) -> Result[Option[Bytes], Status] waits {
+    loop {
+        if let Some(st) = s.ended {
+            if st.code == Ok {
+                return Ok(None)
+            }
+            return Error(clone(st))
+        }
+        match wire.feed(mut s.deframer, s.data, mut s.at) {
+            Ok(Message(take m)) => return Ok(Some(take m)),
+            Ok(NeedMore) => {},
+            Error(TooLarge(_)) => {
+                end_with(mut s, text(ResourceExhausted, "received message larger than message_max"))
+                continue
+            },
+            Error(Compressed) => {
+                end_with(mut s, text(Internal, "compressed message without a negotiated encoding"))
+                continue
+            },
+        }
+        let piece = match s.stream {
+            Some(stream) => h2.conn.next(stream),
+            None => Error(Closed),
+        }
+        match take piece {
+            Ok(Head(f, end_stream)) => {
+                if !s.head_seen {
+                    // RFC 9110 §15.2: 1xx heads precede the response head.
+                    if let Some(http) = field(f, b":status") {
+                        if list.len(http) == 3 && http[0] == b'1' && !end_stream {
+                            continue
+                        }
+                    }
+                    s.head_seen = true
+                    match head_status(f, end_stream) {
+                        Some(take st) => end_with(mut s, take st),
+                        None => match metadata_of(f) {
+                            Some(take md) => {
+                                s.headers = take md
+                            },
+                            None => end_with(mut s, text(Internal,
+                                "malformed binary metadata in the response head")),
+                        },
+                    }
+                } else {
+                    end_with(mut s, text(Internal, "a second response head"))
+                }
+            },
+            Ok(Body(take chunk, end_stream)) => {
+                s.data = take chunk
+                s.at = 0
+                if end_stream {
+                    // The stream ended on DATA: no trailers will come. Deliver what is
+                    // whole first; the status follows when the data runs out.
+                    let _ = core.replace(mut s.stream, None)
+                    let mut drained: List[Bytes] = list.new()
+                    loop {
+                        match wire.feed(mut s.deframer, s.data, mut s.at) {
+                            Ok(Message(take m)) => list.push(mut drained, take m),
+                            _ => break,
+                        }
+                    }
+                    for i in 0u64 .. list.len(drained) {
+                        list.push(mut s.ready, core.replace(mut drained[i], list.new()))
+                    }
+                    s.ended = Some(text(Internal, "the stream ended without trailers"))
+                    if s.ready_at < list.len(s.ready) {
+                        let m: Bytes = core.replace(mut s.ready[s.ready_at], list.new())
+                        s.ready_at += 1
+                        return Ok(Some(take m))
+                    }
+                }
+            },
+            Ok(Tail(f)) => {
+                let st = if wire.between_messages(s.deframer) {
+                    trailer_status(f)
+                } else {
+                    text(Internal, "the stream ended inside a message")
+                }
+                end_with(mut s, take st)
+            },
+            Error(e) => end_with(mut s, transport_status(e)),
+        }
+    }
+}
+
+/// The response head's metadata, empty until recv has read the head.
+pub fn response_metadata(s: ClientStream) -> List[(String, Bytes)] {
+    clone(s.headers)
+}
+
+/// The call's final status once recv has reported the end: its trailing metadata is in
+/// status.metadata.
+pub fn final_status(s: ClientStream) -> Option[Status] {
+    clone(s.ended)
+}
+
+/// Abandons the call: RST_STREAM(CANCEL).
+pub fn cancel(take s: ClientStream) waits {
+    let mut call = take s
+    end_with(mut call, text(Cancelled, "cancelled by the caller"))
+}
+
+/// Half-closes and reads the call's one response. A call that ends OK with no message,
+/// or sends a second one, is INTERNAL (the client side of the protocol's cardinality
+/// rule).
+pub fn close_and_recv(mut s: ClientStream) -> Result[Bytes, Status] waits {
+    close_send(mut s)?
+    let response = match recv(mut s)? {
+        Some(take m) => take m,
+        None => return Error(text(Internal, "the call ended without a response message")),
+    }
+    match recv(mut s)? {
+        None => Ok(take response),
+        Some(_) => {
+            let st = text(Internal, "the call returned more than one response message")
+            end_with(mut s, clone(st))
+            Error(take st)
+        },
+    }
+}
+
+/// Opens a call and sends its one request: the responses are read with recv.
+pub fn server_stream(ch: Channel, path: String, request: Bytes, o: CallOptions) -> Result[
+    ClientStream, Status] waits {
+    let mut s = open(ch, path, o)?
+    if let Error(st) = send(mut s, request) {
+        if st.code != Ok {
+            return Error(take st)
+        }
+    }
+    close_send(mut s)?
+    Ok(take s)
+}
+
+/// One request, exactly one response.
+pub fn unary(ch: Channel, path: String, request: Bytes, o: CallOptions) -> Result[Bytes,
+    Status] waits {
+    let mut s = open(ch, path, o)?
+    if let Error(st) = send(mut s, request) {
+        if st.code != Ok {
+            return Error(take st)
+        }
+    }
+    close_and_recv(mut s)
+}

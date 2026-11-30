@@ -1,0 +1,20 @@
+# hirsel.lock: written by hirsel; do not edit.
+version = 2
+
+[[package]]
+id = "hirsel.ai/grpc@1"
+version = "1.0.0"
+source = "member:."
+edges = ["hirsel.ai/h2@4", "std@1"]
+
+[[package]]
+id = "hirsel.ai/h2@4"
+version = "4.0.0"
+root = "sha256:22a19743c0ee4df8808142dbddf326b8745817aef60c5e963cadafd840c42866"
+source = "registry:https://pkg.hirsel.ai"
+edges = ["std@1"]
+
+[[package]]
+id = "std@1"
+source = "toolchain"
+edges = []

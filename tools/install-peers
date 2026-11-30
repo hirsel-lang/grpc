@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Installs the interop peers at their pinned versions into <dir> and prints the environment
+# tools/interop and tools/check-generated need. Needs go (1.26 or newer), cargo, git, curl
+# and hirsel on PATH. Usage: tools/install-peers <dir>
+set -euo pipefail
+GRPC_GO=00dd8b419bbd7a4b531a757bfd1b9a020a3b6169
+TONIC_COMMIT=c7e68c59d40ee667ec09cbe9e056a440fc58550d
+PROTO_COMMIT=0e95afc9c0316d11cfd6e09ee550447324945f5e
+GRPCURL_VERSION=v1.9.3
+mkdir -p "$1"
+cd "$1"
+dir=$PWD
+{
+    GOBIN=$dir/bin GOFLAGS=-buildvcs=false go install \
+        "google.golang.org/grpc/interop/client@$GRPC_GO" \
+        "google.golang.org/grpc/interop/server@$GRPC_GO"
+    GOBIN=$dir/bin go install "github.com/fullstorydev/grpcurl/cmd/grpcurl@$GRPCURL_VERSION"
+
+    curl --proto '=https' --tlsv1.2 -fsSLo protoc.zip \
+        https://github.com/protocolbuffers/protobuf/releases/download/v36.2/protoc-36.2-linux-x86_64.zip
+    printf '%s  %s\n' 121f6c7afe1d4d0e3ea6aab9432038599250134cbf4474cb1167d2c7decd4278 protoc.zip |
+        sha256sum --check --strict -
+    mkdir protoc
+    python3 -m zipfile -e protoc.zip protoc
+    chmod +x protoc/bin/protoc
+
+    fetch() { # fetch <repository> <commit> <directory>
+        git init -q "$3"
+        git -C "$3" fetch -q --depth 1 "https://github.com/$1" "$2"
+        git -C "$3" checkout -q FETCH_HEAD
+    }
+    fetch hyperium/tonic "$TONIC_COMMIT" tonic
+    (cd tonic && PROTOC=$dir/protoc/bin/protoc cargo build -p interop --bins)
+
+    fetch hirsel-lang/proto "$PROTO_COMMIT" proto
+    hirsel build proto/protoc_gen --locked -o "$dir/bin/protoc-gen-hirsel"
+} >&2
+printf '%s\n' "GO_CLIENT=$dir/bin/client" "GO_SERVER=$dir/bin/server" "GRPCURL=$dir/bin/grpcurl" \
+    "TONIC=$dir/tonic" "PROTOC=$dir/protoc/bin/protoc" "PROTOC_GEN_HIRSEL=$dir/bin/protoc-gen-hirsel"

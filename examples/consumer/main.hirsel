@@ -1,0 +1,114 @@
+// A consumer of the packed package: one unary call over std.sim's network and clock,
+// first to serve_connection and then to serve. The handler gets its data through the
+// state given to the server, as every handler does. tools/check-packed runs this and
+// audits its authority card.
+type App: shareable + send {
+    greeting: String
+}
+
+fn greet(app: App, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
+    if ctx.path != "/demo.Greeter/Greet" {
+        return Error(grpc.status(Internal, "wrong path"))
+    }
+    let mut reply: Bytes = clone(string.as_bytes(app.greeting))
+    list.push(mut reply, 0x20u8)
+    list.append(mut reply, request)
+    Ok(take reply)
+}
+
+fn sim_clock(take initial: std.sim.world.World) waits {
+    let mut world = take initial
+    std.sim.world.run(mut world)
+}
+
+type SimLink: send {
+    port: Served[NetOp],
+    clock: Clock,
+    plan: std.sim.world.Plan
+}
+
+fn sim_network(take link: SimLink) waits {
+    let SimLink(port: take port, clock, plan: take initial) = take link
+    let mut plan = take initial
+    let mut network = std.sim.net.new(std.sim.net.Config(queue_bytes: 16, fragment_bytes: 3,
+        latency_ns: 0))
+    std.sim.net.set_source(mut network, V4(2130706433))
+    let _ = std.sim.net.serve(network, mut plan, clock, take port)
+}
+
+type ServerJob: send {
+    listener: Listener,
+    clock: Clock,
+    tasks: Tasks,
+    /// Through serve, which accepts connections; else serve_connection on one socket.
+    accepting: bool
+}
+
+fn run_server(take job: ServerJob) -> Result[(), h2.conn.Error] waits {
+    let ServerJob(listener: take l, clock, tasks, accepting) = take job
+    let mut routes: grpc.Router[App] = grpc.router()
+    grpc.unary_method(mut routes, "/demo.Greeter/Greet", greet)
+    let app = App(greeting: string.from("hello"))
+    let mut cfg = grpc.server_config()
+    cfg.connection.task_bytes = 8388608
+    if accepting {
+        let mut listeners: List[Listener] = list.new()
+        list.push(mut listeners, take l)
+        return grpc.serve(take listeners, clock, tasks, list.new(), take routes, take app, cfg)
+    }
+    let mut listener = take l
+    let (take socket, _) = match host.accept(mut listener, Never) {
+        Ok(take accepted) => take accepted,
+        Error(e) => return Error(Net(e)),
+    }
+    let (take r, take w) = net.split(take socket)
+    grpc.serve_connection(tasks, clock, take r, take w, take routes, take app, cfg)
+}
+
+fn ask(n: Net, tasks: Tasks, clock: Clock, addr: Addr) -> Result[Bytes, grpc.Status] waits {
+    let until = At(clock, 1000000000)
+    let target = h2.conn.Target(addr, name: string.from("localhost"), trust: System)
+    let mut cfg = grpc.channel_config()
+    cfg.tls = false
+    cfg.connection.task_bytes = 8388608
+    let ch = grpc.channel(n, tasks, clock, target, cfg, until)?
+    let answer = grpc.unary(ch, "/demo.Greeter/Greet", b"world", grpc.call_options())
+    grpc.close(take ch, until)
+    answer
+}
+
+fn served(tasks: Tasks, accepting: bool) -> Result[(), Exit] waits {
+    let (take initial, clock) = std.sim.world.new(7, 0, 0)
+    let mut world = take initial
+    let plan = std.sim.world.detach(mut world)
+    let ticker = task.spawn(tasks, bytes 65536, take world, sim_clock)
+    let (n, take port) = provide.net(bytes 4096)
+    let link = task.spawn(tasks, bytes 4194304, SimLink(port: take port, clock, plan: take plan),
+        sim_network)
+    let Ok((take listener, addr)) = host.listen(n, Addr(ip: V4(2130706433), port: 0), 1) else {
+        return Error(Exit(status: 1))
+    }
+    let server = task.spawn(tasks, bytes 33554432, ServerJob(listener: take listener, clock, tasks,
+        accepting), run_server)
+    let Ok(take body) = ask(n, tasks, clock, addr) else {
+        return Error(Exit(status: 2))
+    }
+    if body != b"hello world" {
+        return Error(Exit(status: 3))
+    }
+    if accepting {
+        // serve runs until its listeners fail, so it is cancelled here.
+        let mut running = take server
+        task.cancel(mut running)
+        let _ = task.join(take running)
+    } else if let Ok(Ok(())) = task.join(take server) {} else {
+        return Error(Exit(status: 4))
+    }
+    let _ = (take ticker, take link)
+    Ok(())
+}
+
+pub fn main(tasks: Tasks) -> Result[(), Exit] waits {
+    served(tasks, false)?
+    served(tasks, true)
+}

@@ -1,0 +1,345 @@
+// Wire laws: message framing (PROTOCOL-HTTP2 "Length-Prefixed-Message"), grpc-timeout
+// and grpc-message. Expected values are spelled by hand from the protocol document or
+// copied from grpc-go's own test tables (internal/transport/http_util_test.go,
+// internal/grpcutil/encode_duration_test.go at 00dd8b4).
+pub fn fail(label: String, what: String) -> Result[(), String] {
+    let mut s = string.from(label)
+    string.push(mut s, ": ")
+    string.push(mut s, what)
+    Error(take s)
+}
+
+/// Feeds stream in pieces cut at the given offsets and collects every message.
+fn deframe(stream: Bytes, cuts: List[u64], max: u64) -> Result[List[Bytes], wire.FrameError] {
+    let mut d = wire.deframer(max)
+    let mut out: List[Bytes] = list.new()
+    let mut lo: u64 = 0
+    for k in 0u64 .. list.len(cuts) + 1 {
+        let hi = if k < list.len(cuts) {
+            cuts[k]
+        } else {
+            list.len(stream)
+        }
+        let piece: Bytes = clone(list.slice(stream, lo, hi))
+        let mut at: u64 = 0
+        loop {
+            match wire.feed(mut d, piece, mut at)? {
+                Message(take m) => list.push(mut out, take m),
+                NeedMore => break,
+            }
+        }
+        lo = hi
+    }
+    if !wire.between_messages(d) {
+        list.push(mut out, b"<cut inside a message>")
+    }
+    Ok(take out)
+}
+
+fn own(b: Bytes) -> Bytes {
+    clone(b)
+}
+
+/// a, then b and c where they are not empty.
+fn many(take a: Bytes, take b: Bytes, take c: Bytes) -> List[Bytes] {
+    let mut out: List[Bytes] = list.new()
+    list.push(mut out, take a)
+    if list.len(b) > 0 {
+        list.push(mut out, take b)
+    }
+    if list.len(c) > 0 {
+        list.push(mut out, take c)
+    }
+    take out
+}
+
+/// One entry, or two when the second key is not empty.
+fn md(k1: String, take v1: Bytes, k2: String, take v2: Bytes) -> List[(String, Bytes)] {
+    let mut out: List[(String, Bytes)] = list.new()
+    list.push(mut out, (string.from(k1), take v1))
+    if k2 != "" {
+        list.push(mut out, (string.from(k2), take v2))
+    }
+    take out
+}
+
+fn cuts_at(a: u64, b: u64) -> List[u64] {
+    let mut cuts: List[u64] = list.new()
+    list.push(mut cuts, a)
+    if b != a {
+        list.push(mut cuts, b)
+    }
+    take cuts
+}
+
+fn step_message(r: Result[wire.Step, wire.FrameError]) -> Option[Bytes] {
+    match r {
+        Ok(Message(m)) => Some(clone(m)),
+        _ => None,
+    }
+}
+
+fn step_error(r: Result[wire.Step, wire.FrameError]) -> Option[wire.FrameError] {
+    match r {
+        Error(e) => Some(e),
+        _ => None,
+    }
+}
+
+/// Three messages of 0, 1 and 300 bytes, framed by hand.
+fn three() -> (Bytes, List[Bytes]) {
+    let mut big: Bytes = list.new()
+    for i in 0u64 .. 300 {
+        list.push(mut big, int.narrow(i % 251))
+    }
+    let mut stream: Bytes = own(b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x7a\x00\x00\x00\x01\x2c")
+    list.append(mut stream, big)
+    (take stream, many(list.new(), own(b"\x7a"), take big))
+}
+
+@test
+pub fn messages_survive_every_data_boundary() -> Result[(), String] {
+    let (stream, want) = three()
+    // All three in one piece: several messages per DATA frame.
+    if deframe(stream, list.new(), 4096) != Ok(clone(want)) {
+        return fail("one piece", "wrong messages")
+    }
+    // Every two-piece split, including inside the prefix and at message edges.
+    for cut in 0u64 .. list.len(stream) + 1 {
+        if deframe(stream, cuts_at(cut, cut), 4096) != Ok(clone(want)) {
+            let mut label = string.from("cut at ")
+            string.push_u64(mut label, cut)
+            return fail(label, "wrong messages")
+        }
+    }
+    // One byte per piece.
+    let mut every: List[u64] = list.new()
+    for cut in 1u64 .. list.len(stream) {
+        list.push(mut every, cut)
+    }
+    if deframe(stream, every, 4096) != Ok(clone(want)) {
+        return fail("one byte per piece", "wrong messages")
+    }
+    // A stream that ends inside a prefix or inside a payload is not between messages.
+    let cut_prefix: Bytes = clone(list.slice(stream, 0u64, 8u64))
+    if deframe(cut_prefix, list.new(), 4096) != Ok(many(list.new(), own(b"<cut inside a message>"),
+        list.new())) {
+        return fail("end inside a prefix", "reported as whole")
+    }
+    let cut_payload: Bytes = clone(list.slice(stream, 0u64, 20u64))
+    if deframe(cut_payload, list.new(), 4096) != Ok(many(list.new(), own(b"\x7a"), own(
+        b"<cut inside a message>"))) {
+        return fail("end inside a payload", "reported as whole")
+    }
+    Ok(())
+}
+
+@test
+pub fn oversized_and_compressed_messages_are_refused_at_the_prefix() -> Result[(), String] {
+    // A length of exactly the limit is taken; one more is refused from the five prefix
+    // bytes alone, with no payload byte offered, so nothing was buffered for it.
+    if deframe(b"\x00\x00\x00\x00\x04abcd", list.new(), 4) != Ok(many(own(b"abcd"), list.new(),
+        list.new())) {
+        return fail("length at the limit", "refused")
+    }
+    if deframe(b"\x00\x00\x00\x00\x05", list.new(), 4) != Error(TooLarge(5)) {
+        return fail("length one over the limit", "not refused at the prefix")
+    }
+    // 4 GiB - 1 declared: the top length byte counts.
+    if deframe(b"\x00\xff\xff\xff\xff", cuts_at(2, 4), 4194304) != Error(TooLarge(4294967295)) {
+        return fail("length 0xffffffff", "not refused at the prefix")
+    }
+    // The limit is per message: a small message before the large one is still delivered
+    // by an earlier feed, and the refusal names the second.
+    let mut d = wire.deframer(4)
+    let two = b"\x00\x00\x00\x00\x01a\x00\x00\x00\x01\x00"
+    let mut at: u64 = 0
+    if step_message(wire.feed(mut d, two, mut at)) != Some(own(b"a")) {
+        return fail("small message before a large one", "not delivered")
+    }
+    if step_error(wire.feed(mut d, two, mut at)) != Some(TooLarge(256)) {
+        return fail("large message after a small one", "not refused")
+    }
+    // Compressed-Flag 1 without a negotiated encoding, and a flag that is neither 0 nor 1.
+    if deframe(b"\x01\x00\x00\x00\x00", list.new(), 4) != Error(Compressed) {
+        return fail("compressed flag 1", "accepted")
+    }
+    if deframe(b"\x02\x00\x00\x00\x00", list.new(), 4) != Error(Compressed) {
+        return fail("compressed flag 2", "accepted")
+    }
+    Ok(())
+}
+
+@test
+pub fn put_message_writes_the_prefix() -> Result[(), String] {
+    let (stream, messages) = three()
+    let mut out: Bytes = list.new()
+    for m in messages {
+        wire.put_message(m, mut out)
+    }
+    if out != stream {
+        return fail("three messages", "wrong bytes")
+    }
+    Ok(())
+}
+
+fn timeout_is(text: String, want: Option[u64]) -> Result[(), String] {
+    if wire.parse_timeout(string.as_bytes(text)) != want {
+        return fail(text, "wrong grpc-timeout reading")
+    }
+    Ok(())
+}
+
+@test
+pub fn grpc_timeout_reads_as_grpc_go_does() -> Result[(), String] {
+    // grpc-go TestDecodeTimeout.
+    timeout_is("00000001n", Some(1))?
+    timeout_is("10u", Some(10000))?
+    timeout_is("00000010m", Some(10000000))?
+    timeout_is("1234S", Some(1234000000000))?
+    timeout_is("00000001M", Some(60000000000))?
+    timeout_is("09999999S", Some(9999999000000000))?
+    timeout_is("99999999S", Some(99999999000000000))?
+    timeout_is("99999999M", Some(5999999940000000000))?
+    timeout_is("2562047H", Some(9223369200000000000))?
+    timeout_is("0S", Some(0))?
+    timeout_is("00000000S", Some(0))?
+    timeout_is("-1S", None)?
+    timeout_is("1234x", None)?
+    timeout_is("1234s", None)?
+    timeout_is("1234", None)?
+    timeout_is("1", None)?
+    timeout_is("", None)?
+    timeout_is("9a1S", None)?
+    timeout_is("000000000S", None)?
+    // PROTOCOL-HTTP2: a unit alone has no TimeoutValue.
+    timeout_is("S", None)?
+    // 99999999 hours is 3.6e20 ns, past u64: it must not wrap to a short timeout.
+    match wire.parse_timeout(b"99999999H") {
+        Some(ns) => if ns < 9223372036854775807 {
+            return fail("99999999H", "wrapped to a short timeout")
+        },
+        None => return fail("99999999H", "refused"),
+    }
+    Ok(())
+}
+
+fn timeout_writes(ns: u64, want: String) -> Result[(), String] {
+    if wire.encode_timeout(ns) != want {
+        return fail(want, "wrong grpc-timeout written")
+    }
+    Ok(())
+}
+
+@test
+pub fn grpc_timeout_writes_at_most_eight_digits_rounded_up() -> Result[(), String] {
+    // grpc-go TestEncodeDuration.
+    timeout_writes(12345678, "12345678n")?
+    timeout_writes(123456789, "123457u")?
+    timeout_writes(12345678000, "12345678u")?
+    timeout_writes(123456789000, "123457m")?
+    timeout_writes(12345678000000, "12345678m")?
+    timeout_writes(123456789000000, "123457S")?
+    timeout_writes(12345678000000000, "12345678S")?
+    timeout_writes(123456789000000000, "2057614M")?
+    timeout_writes(740740680000000000, "12345678M")?
+    timeout_writes(7407407340000000000, "2057614H")?
+    // PROTOCOL-HTTP2: TimeoutValue is at most 8 digits. The largest 8-digit count of
+    // each unit stays in that unit; one nanosecond more moves up a unit.
+    timeout_writes(99999999, "99999999n")?
+    timeout_writes(100000000, "100000u")?
+    timeout_writes(99999999001, "100000m")?
+    timeout_writes(0, "0n")?
+    Ok(())
+}
+
+fn message_is(wire_text: Bytes, plain: String) -> Result[(), String] {
+    if wire.decode_message(wire_text) != plain {
+        return fail(plain, "wrong grpc-message decoding")
+    }
+    Ok(())
+}
+
+@test
+pub fn grpc_message_is_percent_coded_as_grpc_go_does() -> Result[(), String] {
+    // grpc-go TestEncodeGrpcMessage.
+    let mut out: Bytes = list.new()
+    wire.encode_message("Hello \u{0} % \u{7f} 系统~", mut out)
+    if out != b"Hello %00 %25 %7F %E7%B3%BB%E7%BB%9F~" {
+        return fail("encode", "wrong bytes")
+    }
+    // grpc-go TestDecodeGrpcMessage.
+    message_is(b"", "")?
+    message_is(b"Hello", "Hello")?
+    message_is(b"H%61o", "Hao")?
+    message_is(b"H%6", "H%6")?
+    message_is(b"%G0", "%G0")?
+    message_is(b"%E7%B3%BB%E7%BB%9F", "系统")?
+    message_is(b"%EF%BF%BD", "\u{fffd}")?
+    // The escape is the last three bytes of the value.
+    message_is(b"a%41", "aA")?
+    // PROTOCOL-HTTP2: a decoder must not discard a message that is not UTF-8; grpc-go
+    // substitutes U+FFFD for each bad byte.
+    message_is(b"a%FFb", "a\u{fffd}b")?
+    message_is(b"a\xffb%E7", "a\u{fffd}b\u{fffd}")
+}
+
+@test
+pub fn binary_metadata_is_unpadded_base64_and_reads_either_form() -> Result[(), String] {
+    // RFC 4648 §10 vectors, with the padding the protocol says senders should omit.
+    let mut out: Bytes = list.new()
+    wire.encode_value(b"trace-bin", b"f", mut out)
+    list.push(mut out, b' ')
+    wire.encode_value(b"trace-bin", b"fo", mut out)
+    list.push(mut out, b' ')
+    wire.encode_value(b"trace-bin", b"foo", mut out)
+    list.push(mut out, b' ')
+    wire.encode_value(b"trace", b"fo", mut out)
+    if out != b"Zg Zm8 Zm9v fo" {
+        return fail("encode", "wrong field values")
+    }
+    if wire.decode_value(b"trace-bin", b"Zm8") != Some(own(b"fo")) {
+        return fail("unpadded", "not decoded")
+    }
+    if wire.decode_value(b"trace-bin", b"Zm8=") != Some(own(b"fo")) {
+        return fail("padded", "not decoded")
+    }
+    if wire.decode_value(b"trace-bin", b"Z!8") != None {
+        return fail("not base64", "decoded")
+    }
+    if wire.decode_value(b"trace", b"Zm8") != Some(own(b"Zm8")) {
+        return fail("text key", "value changed")
+    }
+    Ok(())
+}
+
+@test
+pub fn caller_metadata_is_checked() -> Result[(), String] {
+    // PROTOCOL-HTTP2: Header-Name is 1*( %x30-39 / %x61-7A / "_" / "-" / "."); grpc- is
+    // reserved; ASCII-Value is 1*( %x20-%x7E ).
+    let good = md("x-a_b.9", own(b"v ~"), "k-bin", own(b"\x00\xff"))
+    if wire.check_metadata(good) != Ok(()) {
+        return fail("valid entries", "refused")
+    }
+    let upper = md("ok", own(b"v"), "X-A", own(b"v"))
+    if wire.check_metadata(upper) != Error(BadKey(1)) {
+        return fail("upper-case key", "accepted")
+    }
+    let empty = md("", own(b"v"), "", list.new())
+    if wire.check_metadata(empty) != Error(BadKey(0)) {
+        return fail("empty key", "accepted")
+    }
+    let pseudo = md(":path", own(b"/x"), "", list.new())
+    if wire.check_metadata(pseudo) != Error(BadKey(0)) {
+        return fail("pseudo-header key", "accepted")
+    }
+    let reserved = md("grpc-timeout", own(b"1S"), "", list.new())
+    if wire.check_metadata(reserved) != Error(Reserved(0)) {
+        return fail("grpc- key", "accepted")
+    }
+    let newline = md("k", own(b"a\nb"), "", list.new())
+    if wire.check_metadata(newline) != Error(BadValue(0)) {
+        return fail("line feed in a text value", "accepted")
+    }
+    Ok(())
+}

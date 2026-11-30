@@ -1,0 +1,463 @@
+// The server against a scripted HTTP/2 client on the simulated network and clock. The
+// client writes raw frames and header literals by hand and reads the server's frames
+// back with an HPACK decoder; expected responses are read off PROTOCOL-HTTP2, and the
+// malformed grpc-timeout answer off grpc-go (internal/transport/http2_server.go at
+// 00dd8b4: writeEarlyAbort with HTTP 400 and INTERNAL).
+type Laws: shareable + send {
+    clock: Clock
+}
+
+fn echo(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
+    Ok(clone(request))
+}
+
+/// Answers with the decoded value of the k-bin request metadata.
+fn show_metadata(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
+    for i in 0u64 .. list.len(ctx.metadata) {
+        if ctx.metadata[i].0 == "k-bin" {
+            return Ok(clone(ctx.metadata[i].1))
+        }
+    }
+    Error(grpc.status(NotFound, "k-bin was not sent"))
+}
+
+fn missing(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
+    let mut st = grpc.status(NotFound, "no such 系")
+    list.push(mut st.metadata, (string.from("x-why"), own(b"gone")))
+    list.push(mut st.metadata, (string.from("d-bin"), own(b"fo")))
+    Error(take st)
+}
+
+const HANDLER_WAKE: u64 = 60000000000
+
+fn sleeper(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] waits {
+    host.sleep_until(state.clock, HANDLER_WAKE)
+    Ok(clone(request))
+}
+
+fn broken(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
+    core.fail("the secret failure text")
+}
+
+/// Bidirectional echo; ends OK when the client half-closes.
+fn chat(state: Laws, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] waits {
+    loop {
+        match grpc.receive(mut s)? {
+            Some(m) => grpc.reply(mut s, m)?,
+            None => return Ok(()),
+        }
+    }
+}
+
+/// One reply, then a status with trailing metadata: trailers after a response head.
+fn one_then_aborted(state: Laws, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(),
+    grpc.Status] waits {
+    grpc.reply(mut s, b"pong")?
+    Error(grpc.status(Aborted, "50% done"))
+}
+
+type ServeJob: send {
+    listener: Listener,
+    clock: Clock,
+    tasks: Tasks,
+    message_max: u64
+}
+
+fn serve_one(take job: ServeJob) -> Result[(), h2.conn.Error] waits {
+    let ServeJob(listener: take l, clock, tasks, message_max) = take job
+    let mut listener = take l
+    let Ok((take socket, _)) = host.accept(mut listener, Never) else {
+        return Error(Closed)
+    }
+    let (take r, take w) = net.split(take socket)
+    let mut routes: grpc.Router[Laws] = grpc.router()
+    grpc.unary_method(mut routes, "/law.Echo/Call", echo)
+    grpc.unary_method(mut routes, "/law.Echo/Metadata", show_metadata)
+    grpc.unary_method(mut routes, "/law.Echo/Missing", missing)
+    grpc.unary_method(mut routes, "/law.Echo/Sleep", sleeper)
+    grpc.unary_method(mut routes, "/law.Echo/Broken", broken)
+    grpc.stream_method(mut routes, "/law.Echo/Chat", chat)
+    grpc.stream_method(mut routes, "/law.Echo/OneThenAborted", one_then_aborted)
+    let mut cfg = grpc.server_config()
+    cfg.message_max = message_max
+    cfg.connection.task_bytes = 16777216
+    grpc.serve_connection(tasks, clock, take r, take w, take routes, Laws(clock), cfg)
+}
+
+/// A request head: POST over http to law.test with the given path and content type,
+/// then extra fields as (name, value) pairs.
+fn request_head(method: String, path: String, content_type: String, extra: List[(String,
+    String)]) -> Bytes {
+    let mut block: Bytes = list.new()
+    lit(mut block, ":method", method)
+    lit(mut block, ":scheme", "http")
+    lit(mut block, ":path", path)
+    lit(mut block, ":authority", "law.test")
+    if content_type != "" {
+        lit(mut block, "content-type", content_type)
+    }
+    lit(mut block, "te", "trailers")
+    for i in 0u64 .. list.len(extra) {
+        lit(mut block, extra[i].0, extra[i].1)
+    }
+    take block
+}
+
+fn no_extra() -> List[(String, String)] {
+    list.new()
+}
+
+fn one_extra(name: String, value: String) -> List[(String, String)] {
+    let mut out: List[(String, String)] = list.new()
+    list.push(mut out, (string.from(name), string.from(value)))
+    take out
+}
+
+/// What the server sent on stream 1: each HEADERS decoded, with its END_STREAM flag;
+/// the DATA bytes; and how the exchange stopped.
+type Reply {
+    heads: List[h2.hpack.Fields],
+    head_ends: List[bool],
+    body: Bytes,
+    reset: Option[u8],
+    goaway: Option[(u8, Bytes)],
+    ended_ns: u64
+}
+
+/// Sends frames after the preface and reads stream 1 until it ends, is reset, or the
+/// connection says GOAWAY or closes.
+fn exchange(tasks: Tasks, world: LawWorld, frames: Bytes, message_max: u64) -> Result[Reply,
+    String] waits {
+    let Ok((take listener, addr)) = host.listen(world.net, Addr(ip: V4(2130706433), port: 0),
+        1) else {
+        return Error("the law listener could not listen")
+    }
+    let server = task.spawn(tasks, bytes 33554432, ServeJob(listener: take listener,
+        clock: world.clock, tasks, message_max), serve_one)
+    let Ok(take socket) = host.connect(world.net, addr, Never) else {
+        return Error("the scripted client could not connect")
+    }
+    let (take r, take w) = net.split(take socket)
+    let mut reader = take r
+    let mut writer = take w
+    let mut start: Bytes = own(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+    list.append(mut start, raw_frame(4, 0, 0, b""))
+    list.append(mut start, raw_frame(4, 1, 0, b""))
+    list.append(mut start, frames)
+    if let Error(_) = write_all(mut writer, start, Never) {
+        return Error("the scripted client could not write")
+    }
+    let mut d = result.unwrap(h2.hpack.decoder(4096, 16384))
+    let mut reply = Reply(heads: list.new(), head_ends: list.new(), body: list.new(), reset: None,
+        goaway: None, ended_ns: 0)
+    loop {
+        let Ok(take f) = read_frame(mut reader, world.clock) else {
+            break
+        }
+        if f.kind == GOAWAY {
+            reply.goaway = Some((f.payload[7], clone(list.slice(f.payload, 8u64, list.len(
+                f.payload)))))
+            reply.ended_ns = f.at_ns
+            break
+        }
+        if f.stream != 1 {
+            continue
+        }
+        if f.kind == HEADERS {
+            let mut fields = result.unwrap(h2.hpack.fields(4096, 32))
+            let Ok(_) = h2.hpack.decode(mut d, f.payload, 0, list.len(f.payload), 65536,
+                mut fields) else {
+                return Error("the server's HEADERS did not decode")
+            }
+            list.push(mut reply.heads, take fields)
+            list.push(mut reply.head_ends, f.flags & 1 != 0)
+        } else if f.kind == DATA {
+            list.append(mut reply.body, f.payload)
+        } else if f.kind == RST_STREAM {
+            reply.reset = Some(f.payload[3])
+        }
+        if (f.kind == HEADERS || f.kind == DATA) && f.flags & 1 != 0 {
+            reply.ended_ns = f.at_ns
+            break
+        }
+        if f.kind == RST_STREAM {
+            reply.ended_ns = f.at_ns
+            break
+        }
+    }
+    let _ = (take reader, take writer)
+    let _ = task.join(take server)
+    Ok(take reply)
+}
+
+fn has(f: h2.hpack.Fields, name: String, value: Bytes) -> bool {
+    match h2.hpack.find(f, string.as_bytes(name)) {
+        Some(i) => h2.hpack.value(f, i) == value,
+        None => false,
+    }
+}
+
+/// A Trailers-Only response: one HEADERS with END_STREAM, the HTTP status, grpc-status.
+fn trailers_only_is(label: String, got: Result[Reply, String], http: Bytes, status: Bytes) ->
+    Result[(), String] {
+    let reply = match got {
+        Ok(r) => r,
+        Error(why) => return fail(label, why),
+    }
+    if list.len(reply.heads) != 1 || !reply.head_ends[0] || list.len(reply.body) != 0 {
+        return fail(label, "not one HEADERS with END_STREAM")
+    }
+    if !has(reply.heads[0], ":status", http) {
+        return fail(label, "wrong :status")
+    }
+    if !has(reply.heads[0], "grpc-status", status) {
+        return fail(label, "wrong grpc-status")
+    }
+    Ok(())
+}
+
+/// Response-Headers, the framed messages, then Trailers with grpc-status.
+fn full_response_is(label: String, got: Result[Reply, String], body: Bytes, status: Bytes) ->
+    Result[(), String] {
+    let reply = match got {
+        Ok(r) => r,
+        Error(why) => return fail(label, why),
+    }
+    if list.len(reply.heads) != 2 || reply.head_ends[0] || !reply.head_ends[1] {
+        return fail(label, "not a response head and trailers")
+    }
+    if !has(reply.heads[0], ":status", b"200") || !has(reply.heads[0], "content-type",
+        b"application/grpc") {
+        return fail(label, "wrong response head")
+    }
+    if reply.body != body {
+        return fail(label, "wrong messages")
+    }
+    if !has(reply.heads[1], "grpc-status", status) {
+        return fail(label, "wrong grpc-status")
+    }
+    if let Some(_) = h2.hpack.find(reply.heads[1], b":status") {
+        return fail(label, "trailers carry a pseudo-field")
+    }
+    Ok(())
+}
+
+/// HEADERS for stream 1, then msg as DATA with END_STREAM.
+fn unary_frames(head: Bytes, message: Bytes) -> Bytes {
+    join(headers(head, false), data(message, true), none())
+}
+
+fn ping() -> Bytes {
+    own(b"\x00\x00\x00\x00\x04ping")
+}
+
+// ---------------------------------------------------------------------------------------
+@test
+fn a_unary_call_is_answered_with_head_message_and_ok_trailers(tasks: Tasks) -> Result[(),
+    String] waits {
+    let world = law_world(tasks)
+    let echo_head = request_head("POST", "/law.Echo/Call", "application/grpc", no_extra())
+    full_response_is("echo", exchange(tasks, world, unary_frames(echo_head, ping()), 4194304),
+        ping(), b"0")?
+    // application/grpc+proto is the same protocol.
+    let proto = request_head("POST", "/law.Echo/Call", "application/grpc+proto", no_extra())
+    full_response_is("application/grpc+proto", exchange(tasks, world, unary_frames(proto, ping()),
+        4194304), ping(), b"0")?
+    // The request message split inside its prefix and inside its payload.
+    let whole = ping()
+    let mut split = headers(echo_head, false)
+    list.append(mut split, data(list.slice(whole, 0u64, 2u64), false))
+    list.append(mut split, data(list.slice(whole, 2u64, 7u64), false))
+    list.append(mut split, data(list.slice(whole, 7u64, 9u64), true))
+    full_response_is("split request", exchange(tasks, world, split, 4194304), ping(), b"0")?
+    // -bin request metadata arrives decoded, padded or not.
+    let padded = request_head("POST", "/law.Echo/Metadata", "application/grpc", one_extra("k-bin",
+        "Zm8="))
+    full_response_is("padded -bin", exchange(tasks, world, unary_frames(padded, ping()), 4194304),
+        b"\x00\x00\x00\x00\x02fo", b"0")?
+    let bare = request_head("POST", "/law.Echo/Metadata", "application/grpc", one_extra("k-bin",
+        "Zm8"))
+    full_response_is("unpadded -bin", exchange(tasks, world, unary_frames(bare, ping()), 4194304),
+        b"\x00\x00\x00\x00\x02fo", b"0")?
+    // A bidirectional call: two requests in one DATA frame, echoed, then OK.
+    let chat_head = request_head("POST", "/law.Echo/Chat", "application/grpc", no_extra())
+    let two = join(ping(), ping(), none())
+    full_response_is("bidirectional echo", exchange(tasks, world, unary_frames(chat_head, two),
+        4194304), two, b"0")
+}
+
+@test
+fn requests_the_protocol_refuses_get_the_protocols_answers(tasks: Tasks) -> Result[(),
+    String] waits {
+    let world = law_world(tasks)
+    // Another content type: HTTP 415.
+    let plain = request_head("POST", "/law.Echo/Call", "text/plain", no_extra())
+    let got = exchange(tasks, world, unary_frames(plain, ping()), 4194304)
+    match got {
+        Ok(r) => if list.len(r.heads) != 1 || !r.head_ends[0] || !has(r.heads[0], ":status",
+            b"415") {
+            return fail("text/plain", "not HTTP 415 with END_STREAM")
+        },
+        Error(why) => return fail("text/plain", why),
+    }
+    // application/grpcweb is not application/grpc.
+    let web = request_head("POST", "/law.Echo/Call", "application/grpcweb", no_extra())
+    let got_web = exchange(tasks, world, unary_frames(web, ping()), 4194304)
+    match got_web {
+        Ok(r) => if list.len(r.heads) != 1 || !has(r.heads[0], ":status", b"415") {
+            return fail("application/grpcweb", "not HTTP 415")
+        },
+        Error(why) => return fail("application/grpcweb", why),
+    }
+    // Not POST: UNIMPLEMENTED in a :status 200 Trailers-Only response.
+    let get = request_head("GET", "/law.Echo/Call", "application/grpc", no_extra())
+    trailers_only_is("GET", exchange(tasks, world, headers(get, true), 4194304), b"200", b"12")?
+    // A path no method has.
+    let unknown = request_head("POST", "/law.Echo/Nope", "application/grpc", no_extra())
+    trailers_only_is("unknown method", exchange(tasks, world, unary_frames(unknown, ping()),
+        4194304), b"200", b"12")?
+    // A malformed grpc-timeout, as grpc-go answers it: HTTP 400 with INTERNAL.
+    let bad = request_head("POST", "/law.Echo/Call", "application/grpc", one_extra("grpc-timeout",
+        "5x"))
+    trailers_only_is("grpc-timeout 5x", exchange(tasks, world, unary_frames(bad, ping()), 4194304),
+        b"400", b"13")?
+    let long = request_head("POST", "/law.Echo/Call", "application/grpc", one_extra("grpc-timeout",
+        "123456789S"))
+    trailers_only_is("grpc-timeout of nine digits", exchange(tasks, world, unary_frames(long,
+        ping()), 4194304), b"400", b"13")?
+    // Unary cardinality: no request message, and two.
+    let echo_head = request_head("POST", "/law.Echo/Call", "application/grpc", no_extra())
+    trailers_only_is("no request message", exchange(tasks, world, headers(echo_head, true),
+        4194304), b"200", b"12")?
+    trailers_only_is("two request messages", exchange(tasks, world, unary_frames(echo_head, join(
+        ping(), ping(), none())), 4194304), b"200", b"12")?
+    // A request message one byte over message_max, refused from its prefix alone: the
+    // payload is never sent and the stream stays open, yet the answer arrives.
+    let over = join(headers(echo_head, false), data(b"\x00\x00\x00\x00\x05", false), none())
+    trailers_only_is("over message_max", exchange(tasks, world, over, 4), b"200", b"8")?
+    // Compressed-Flag 1 with no encoding negotiated.
+    trailers_only_is("compressed flag", exchange(tasks, world, unary_frames(echo_head,
+        b"\x01\x00\x00\x00\x01x"), 4194304), b"200", b"12")?
+    // The request ends inside a message.
+    trailers_only_is("cut request", exchange(tasks, world, unary_frames(echo_head,
+        b"\x00\x00\x00\x00\x04pi"), 4194304), b"200", b"13")
+}
+
+@test
+fn a_handlers_status_text_and_metadata_are_encoded_and_its_failure_is_hidden(tasks: Tasks) ->
+    Result[(), String] waits {
+    let world = law_world(tasks)
+    let missing_head = request_head("POST", "/law.Echo/Missing", "application/grpc", no_extra())
+    let Ok(reply) = exchange(tasks, world, unary_frames(missing_head, ping()), 4194304) else {
+        return fail("returned status", "no reply")
+    }
+    if list.len(reply.heads) != 1 || !reply.head_ends[0] {
+        return fail("returned status", "not Trailers-Only")
+    }
+    let f = reply.heads[0]
+    // grpc-message is percent-encoded UTF-8; -bin trailing metadata is unpadded base64.
+    if !has(f, "grpc-status", b"5") || !has(f, "grpc-message", b"no such %E7%B3%BB") || !has(f,
+        "x-why", b"gone") || !has(f, "d-bin", b"Zm8") {
+        return fail("returned status", "wrong status, message or trailing metadata")
+    }
+    // After a reply the status goes in trailers, with '%' escaped.
+    let aborted_head = request_head("POST", "/law.Echo/OneThenAborted", "application/grpc",
+        no_extra())
+    let Ok(aborted) = exchange(tasks, world, unary_frames(aborted_head, ping()), 4194304) else {
+        return fail("status after a reply", "no reply")
+    }
+    if list.len(aborted.heads) != 2 || aborted.body != b"\x00\x00\x00\x00\x04pong" || !has(
+        aborted.heads[1], "grpc-status", b"10") || !has(aborted.heads[1], "grpc-message",
+        b"50%25 done") {
+        return fail("status after a reply", "wrong head, message or trailers")
+    }
+    // A handler that fails: INTERNAL with a fixed message, never the failure's text.
+    let broken_head = request_head("POST", "/law.Echo/Broken", "application/grpc", no_extra())
+    let Ok(failed) = exchange(tasks, world, unary_frames(broken_head, ping()), 4194304) else {
+        return fail("failed handler", "no reply")
+    }
+    if list.len(failed.heads) != 1 || !failed.head_ends[0] || !has(failed.heads[0], "grpc-status",
+        b"13") {
+        return fail("failed handler", "not Trailers-Only INTERNAL")
+    }
+    match h2.hpack.find(failed.heads[0], b"grpc-message") {
+        Some(i) => {
+            let message = h2.hpack.value(failed.heads[0], i)
+            let secret = b"secret"
+            if list.len(message) >= 6 {
+                for at in 0u64 .. list.len(message) - 5 {
+                    if list.slice(message, at, at + 6) == secret {
+                        return fail("failed handler", "the failure text reached the peer")
+                    }
+                }
+            }
+        },
+        None => {},
+    }
+    Ok(())
+}
+
+@test
+fn grpc_timeout_ends_the_call_with_deadline_exceeded_at_the_deadline(tasks: Tasks) -> Result[(),
+    String] waits {
+    let world = law_world(tasks)
+    // 100m is 100 ms; the handler would sleep for 60 s.
+    let slow = request_head("POST", "/law.Echo/Sleep", "application/grpc", one_extra("grpc-timeout",
+        "100m"))
+    let got = exchange(tasks, world, unary_frames(slow, ping()), 4194304)
+    let ended = match got {
+        Ok(r) => r.ended_ns,
+        Error(why) => return fail("deadline", why),
+    }
+    trailers_only_is("deadline", got, b"200", b"4")?
+    if ended != 100000000 {
+        return fail("deadline", "DEADLINE_EXCEEDED was not sent at the deadline")
+    }
+    if host.mono_ns(world.clock) >= HANDLER_WAKE {
+        return fail("deadline", "the handler was not cancelled")
+    }
+    Ok(())
+}
+
+@test
+fn ping_abuse_and_a_reset_flood_end_the_connection_calm(tasks: Tasks) -> Result[(), String] waits {
+    let world = law_world(tasks)
+    // The default server config enforces a PING interval as grpc-go does: the third
+    // PING inside it (two strikes allowed) is answered GOAWAY(ENHANCE_YOUR_CALM,
+    // "too_many_pings").
+    let mut pings: Bytes = list.new()
+    for _ in 0u64 .. 4 {
+        list.append(mut pings, raw_frame(6, 0, 0, b"12345678"))
+    }
+    let Ok(pinged) = exchange(tasks, world, pings, 4194304) else {
+        return fail("pings", "no reply")
+    }
+    match pinged.goaway {
+        Some((code, debug)) => if code != 0xb || debug != b"too_many_pings" {
+            return fail("pings", "GOAWAY is not ENHANCE_YOUR_CALM too_many_pings")
+        },
+        None => return fail("pings", "no GOAWAY"),
+    }
+    // Rapid reset (CVE-2023-44487): a client that opens calls on a sleeping handler and
+    // resets each at once is cut off with ENHANCE_YOUR_CALM instead of being served.
+    let slow = request_head("POST", "/law.Echo/Sleep", "application/grpc", no_extra())
+    let mut flood: Bytes = list.new()
+    for i in 0u32 .. 500 {
+        let id = 3 + 2 * i
+        list.append(mut flood, raw_frame(HEADERS, 4, id, slow))
+        list.append(mut flood, raw_frame(RST_STREAM, 0, id, b"\x00\x00\x00\x08"))
+    }
+    let Ok(flooded) = exchange(tasks, world, flood, 4194304) else {
+        return fail("reset flood", "no reply")
+    }
+    match flooded.goaway {
+        Some((code, _)) => if code != 0xb {
+            return fail("reset flood", "GOAWAY is not ENHANCE_YOUR_CALM")
+        },
+        None => return fail("reset flood", "no GOAWAY"),
+    }
+    if host.mono_ns(world.clock) >= HANDLER_WAKE {
+        return fail("reset flood", "a reset handler ran to its end")
+    }
+    Ok(())
+}

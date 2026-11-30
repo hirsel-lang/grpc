@@ -1,0 +1,614 @@
+// The gRPC interoperability test service and client (grpc/doc/interop-test-descriptions.md)
+// and the health service, over the generated stubs in this directory.
+// argv: serve clear | serve tls | call <port> clear <cases> | call <port> tls <name> <roots.pem> <cases>
+//   serve  listens on 127.0.0.1 and prints the port. tls mints a CA, writes ca.pem, and
+//          serves one identity for 127.0.0.1 and localhost.
+//   call   runs the comma-separated test cases against a server and prints one line each.
+type App: shareable + send {
+    clock: Clock
+}
+
+fn unimplemented() -> grpc.Status {
+    grpc.status(Unimplemented, "the test service does not implement this method")
+}
+
+fn payload_of(size: i32) -> Option[grpc_testing.Payload] {
+    let wide: u32 = int.truncate(size)
+    let mut p = grpc_testing.payload()
+    list.fill(mut p.body, int.widen(wide), 0u8)
+    Some(take p)
+}
+
+/// The status a request asks the server to answer with.
+fn wanted(status: Option[grpc_testing.EchoStatus]) -> Result[(), grpc.Status] {
+    if let Some(e) = status {
+        if e.code != 0 {
+            let number: u32 = int.truncate(e.code)
+            return Error(grpc.status(grpc.code_of(number), e.message))
+        }
+    }
+    Ok(())
+}
+
+fn pause(app: App, interval_us: i32) waits {
+    if interval_us > 0 {
+        let us: u32 = int.truncate(interval_us)
+        let ns: u64 = int.widen(us)
+        host.sleep_until(app.clock, host.mono_ns(app.clock) + ns * 1000)
+    }
+}
+
+fn empty_call(app: App, req: grpc_testing.Empty, ctx: grpc.Context) -> Result[grpc_testing.Empty,
+    grpc.Status] {
+    Ok(grpc_testing.empty())
+}
+
+fn unary_call(app: App, req: grpc_testing.SimpleRequest, ctx: grpc.Context) -> Result[
+    grpc_testing.SimpleResponse, grpc.Status] {
+    wanted(req.response_status)?
+    let mut resp = grpc_testing.simple_response()
+    resp.payload = payload_of(req.response_size)
+    Ok(take resp)
+}
+
+fn no_unary(app: App, req: grpc_testing.SimpleRequest, ctx: grpc.Context) -> Result[
+    grpc_testing.SimpleResponse, grpc.Status] {
+    Error(unimplemented())
+}
+
+fn no_empty(app: App, req: grpc_testing.Empty, ctx: grpc.Context) -> Result[grpc_testing.Empty,
+    grpc.Status] {
+    Error(unimplemented())
+}
+
+fn no_stream(app: App, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] {
+    Error(unimplemented())
+}
+
+fn respond_each(app: App, req: grpc_testing.StreamingOutputCallRequest, mut s: grpc.ServerStream) ->
+    Result[(), grpc.Status] waits {
+    for i in 0u64 .. list.len(req.response_parameters) {
+        pause(app, req.response_parameters[i].interval_us)
+        let mut resp = grpc_testing.streaming_output_call_response()
+        resp.payload = payload_of(req.response_parameters[i].size)
+        grpc_testing.test_service_full_duplex_call_reply(mut s, resp)?
+    }
+    Ok(())
+}
+
+fn streaming_output_call(app: App, req: grpc_testing.StreamingOutputCallRequest,
+    mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] waits {
+    wanted(req.response_status)?
+    respond_each(app, req, mut s)
+}
+
+fn streaming_input_call(app: App, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[
+    grpc_testing.StreamingInputCallResponse, grpc.Status] waits {
+    let mut total: u64 = 0
+    while let Some(req) = grpc_testing.test_service_streaming_input_call_receive(mut s)? {
+        if let Some(p) = req.payload {
+            total += list.len(p.body)
+        }
+    }
+    let mut resp = grpc_testing.streaming_input_call_response()
+    let narrow: u32 = int.narrow(total)
+    resp.aggregated_payload_size = int.truncate(narrow)
+    Ok(take resp)
+}
+
+fn full_duplex_call(app: App, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(),
+    grpc.Status] waits {
+    while let Some(req) = grpc_testing.test_service_full_duplex_call_receive(mut s)? {
+        wanted(req.response_status)?
+        respond_each(app, req, mut s)?
+    }
+    Ok(())
+}
+
+/// Every TestService call passes here: the two echo metadata keys of the custom_metadata
+/// case are copied to the response before the typed handler runs.
+fn test_service(app: App, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(),
+    grpc.Status] waits {
+    for i in 0u64 .. list.len(ctx.metadata) {
+        let key = ctx.metadata[i].0
+        if key == "x-grpc-test-echo-initial" || key == "x-grpc-test-echo-trailing-bin" {
+            let mut echo: List[(String, Bytes)] = list.new()
+            let value: Bytes = clone(ctx.metadata[i].1)
+            list.push(mut echo, (string.from(key), take value))
+            if key == "x-grpc-test-echo-initial" {
+                grpc.set_response_metadata(mut s, take echo)?
+            } else {
+                grpc.set_trailing_metadata(mut s, take echo)?
+            }
+        }
+    }
+    grpc_testing.test_service_dispatch(grpc_testing.TestServiceHandlers(empty_call: empty_call,
+        unary_call: unary_call, cacheable_unary_call: no_unary,
+        streaming_output_call: streaming_output_call, streaming_input_call: streaming_input_call,
+        full_duplex_call: full_duplex_call, half_duplex_call: no_stream,
+        unimplemented_call: no_empty), app, mut s, ctx)
+}
+
+fn serving(known: bool) -> grpc_health_v1.HealthCheckResponse {
+    let mut resp = grpc_health_v1.health_check_response()
+    resp.status = if known {
+        SERVING
+    } else {
+        SERVICE_UNKNOWN
+    }
+    take resp
+}
+
+fn knows(service: String) -> bool {
+    service == "" || service == "grpc.testing.TestService" || service == "grpc.health.v1.Health"
+}
+
+fn health_check(app: App, req: grpc_health_v1.HealthCheckRequest, ctx: grpc.Context) -> Result[
+    grpc_health_v1.HealthCheckResponse, grpc.Status] {
+    if !knows(req.service) {
+        return Error(grpc.status(NotFound, "unknown service"))
+    }
+    Ok(serving(true))
+}
+
+/// Reports the status once; it never changes, so the call then stays open until the
+/// client ends it.
+fn health_watch(app: App, req: grpc_health_v1.HealthCheckRequest, mut s: grpc.ServerStream,
+    ctx: grpc.Context) -> Result[(), grpc.Status] waits {
+    grpc_health_v1.health_watch_reply(mut s, serving(knows(req.service)))?
+    loop {
+        host.sleep_until(app.clock, host.mono_ns(app.clock) + 3600000000000)
+    }
+}
+
+fn health(app: App, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] waits {
+    grpc_health_v1.health_dispatch(grpc_health_v1.HealthHandlers(check: health_check,
+        watch: health_watch), app, mut s, ctx)
+}
+
+fn sans(take first: std.x509_build.San, take second: std.x509_build.San) -> List[
+    std.x509_build.San] {
+    let mut all: List[std.x509_build.San] = list.new()
+    list.push(mut all, take first)
+    list.push(mut all, take second)
+    take all
+}
+
+fn serve(n: Net, c: Clock, tasks: Tasks, d: Dir, r: Random, out: Stdout, tls: bool) -> Result[(),
+    Exit] waits {
+    let mut identities: List[std.https.Identity] = list.new()
+    if tls {
+        let now = host.wall_ms(c) / 1000 * 1000
+        let not_before = option.unwrap(std.time.from_unix_ms(now - 3600000))
+        let not_after = option.unwrap(std.time.from_unix_ms(now + 86400000))
+        let mut ca = result.unwrap(std.https.run_ca(r, "Hirsel grpc CA", not_before, not_after))
+        let mut f = result.unwrap(host.open(d, "ca.pem", CreateNew))
+        result.unwrap(host.write(mut f, std.https.roots(ca)))
+        result.unwrap(host.close(take f))
+        list.push(mut identities, result.unwrap(std.https.issue(mut ca, r, "localhost", sans(
+            Address(V4(2130706433)), Dns("localhost")))))
+    }
+    let (listener, addr) = result.unwrap(host.listen(n, Addr(ip: V4(2130706433), port: 0), 64))
+    let mut listeners: List[Listener] = list.new()
+    list.push(mut listeners, take listener)
+    let mut line = string.new()
+    string.push_u64(mut line, int.widen(addr.port))
+    string.push_char(mut line, '\n')
+    result.unwrap(stdout.write(out, line))
+    let mut routes: grpc.Router[App] = grpc.router()
+    grpc_testing.test_service_register(mut routes, test_service)
+    grpc_health_v1.health_register(mut routes, health)
+    // The large_unary case moves a 271828-byte request and a 314159-byte response.
+    let mut cfg = grpc.server_config()
+    cfg.connection.task_bytes = 16777216
+    cfg.connection.handler_bytes = 4194304
+    match grpc.serve(take listeners, c, tasks, take identities, take routes, App(clock: c), cfg) {
+        Ok(()) => Ok(()),
+        Error(_) => Error(Exit(status: 1)),
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// The client's test cases. Each returns why it failed.
+fn is(st: grpc.Status, code: grpc.Code) -> bool {
+    st.code == code
+}
+
+fn size_of(p: Option[grpc_testing.Payload]) -> u64 {
+    match p {
+        Some(found) => list.len(found.body),
+        None => 0,
+    }
+}
+
+fn output_request(response_size: i32, request_size: i32) ->
+    grpc_testing.StreamingOutputCallRequest {
+    let mut req = grpc_testing.streaming_output_call_request()
+    let mut rp = grpc_testing.response_parameters()
+    rp.size = response_size
+    list.push(mut req.response_parameters, take rp)
+    req.payload = payload_of(request_size)
+    take req
+}
+
+const REQUEST_SIZES: Inline[i32, 4] =[27182, 8, 1828, 45904]
+
+const RESPONSE_SIZES: Inline[i32, 4] =[31415, 9, 2653, 58979]
+
+fn empty_unary(ch: grpc.Channel) -> Result[(), String] waits {
+    match grpc_testing.test_service_empty_call(ch, grpc_testing.empty(), grpc.call_options()) {
+        Ok(_) => Ok(()),
+        Error(_) => Error("EmptyCall failed"),
+    }
+}
+
+fn large_unary(ch: grpc.Channel) -> Result[(), String] waits {
+    let mut req = grpc_testing.simple_request()
+    req.response_size = 314159
+    req.payload = payload_of(271828)
+    match grpc_testing.test_service_unary_call(ch, req, grpc.call_options()) {
+        Ok(resp) => if size_of(resp.payload) == 314159 {
+            Ok(())
+        } else {
+            Error("the response payload is not 314159 bytes")
+        },
+        Error(_) => Error("UnaryCall failed"),
+    }
+}
+
+fn client_streaming(ch: grpc.Channel) -> Result[(), String] waits {
+    let Ok(take opened) = grpc_testing.test_service_streaming_input_call(ch,
+        grpc.call_options()) else {
+        return Error("StreamingInputCall did not open")
+    }
+    let mut s = take opened
+    for size in REQUEST_SIZES {
+        let mut req = grpc_testing.streaming_input_call_request()
+        req.payload = payload_of(size)
+        if let Error(_) = grpc_testing.test_service_streaming_input_call_send(mut s, req) {
+            return Error("a request was refused")
+        }
+    }
+    match grpc_testing.test_service_streaming_input_call_finish(mut s) {
+        Ok(resp) => if resp.aggregated_payload_size == 74922 {
+            Ok(())
+        } else {
+            Error("the aggregated size is not 74922")
+        },
+        Error(_) => Error("StreamingInputCall failed"),
+    }
+}
+
+fn server_streaming(ch: grpc.Channel) -> Result[(), String] waits {
+    let mut req = grpc_testing.streaming_output_call_request()
+    for size in RESPONSE_SIZES {
+        let mut rp = grpc_testing.response_parameters()
+        rp.size = size
+        list.push(mut req.response_parameters, take rp)
+    }
+    let Ok(take opened) = grpc_testing.test_service_streaming_output_call(ch, req,
+        grpc.call_options()) else {
+        return Error("StreamingOutputCall did not open")
+    }
+    let mut s = take opened
+    for size in RESPONSE_SIZES {
+        let wide: u32 = int.truncate(size)
+        match grpc_testing.test_service_streaming_output_call_next(mut s) {
+            Ok(Some(resp)) => if size_of(resp.payload) != int.widen(wide) {
+                return Error("a response has the wrong size")
+            },
+            _ => return Error("a response is missing"),
+        }
+    }
+    match grpc_testing.test_service_streaming_output_call_next(mut s) {
+        Ok(None) => Ok(()),
+        _ => Error("the call did not end OK after four responses"),
+    }
+}
+
+fn ping_pong(ch: grpc.Channel) -> Result[(), String] waits {
+    let Ok(take opened) = grpc_testing.test_service_full_duplex_call(ch, grpc.call_options()) else {
+        return Error("FullDuplexCall did not open")
+    }
+    let mut s = take opened
+    for i in 0u64 .. 4 {
+        if let Error(_) = grpc_testing.test_service_full_duplex_call_send(mut s, output_request(
+            RESPONSE_SIZES[i], REQUEST_SIZES[i])) {
+            return Error("a request was refused")
+        }
+        let wide: u32 = int.truncate(RESPONSE_SIZES[i])
+        match grpc_testing.test_service_full_duplex_call_next(mut s) {
+            Ok(Some(resp)) => if size_of(resp.payload) != int.widen(wide) {
+                return Error("a response has the wrong size")
+            },
+            _ => return Error("a response is missing"),
+        }
+    }
+    if let Error(_) = grpc.close_send(mut s) {
+        return Error("the half-close failed")
+    }
+    match grpc_testing.test_service_full_duplex_call_next(mut s) {
+        Ok(None) => Ok(()),
+        _ => Error("the call did not end OK after the half-close"),
+    }
+}
+
+fn empty_stream(ch: grpc.Channel) -> Result[(), String] waits {
+    let Ok(take opened) = grpc_testing.test_service_full_duplex_call(ch, grpc.call_options()) else {
+        return Error("FullDuplexCall did not open")
+    }
+    let mut s = take opened
+    if let Error(_) = grpc.close_send(mut s) {
+        return Error("the half-close failed")
+    }
+    match grpc_testing.test_service_full_duplex_call_next(mut s) {
+        Ok(None) => Ok(()),
+        _ => Error("the call did not end OK with no responses"),
+    }
+}
+
+/// UnaryCall and FullDuplexCall both answer the requested status and message.
+fn echoed_status(ch: grpc.Channel, message: String) -> Result[(), String] waits {
+    let mut req = grpc_testing.simple_request()
+    req.response_status = Some(grpc_testing.EchoStatus(code: 2, message: string.from(message)))
+    match grpc_testing.test_service_unary_call(ch, req, grpc.call_options()) {
+        Error(st) => if !is(st, Unknown) || st.message != message {
+            return Error("UnaryCall answered another status or message")
+        },
+        Ok(_) => return Error("UnaryCall answered OK"),
+    }
+    let Ok(take opened) = grpc_testing.test_service_full_duplex_call(ch, grpc.call_options()) else {
+        return Error("FullDuplexCall did not open")
+    }
+    let mut s = take opened
+    let mut stream_req = grpc_testing.streaming_output_call_request()
+    stream_req.response_status = Some(grpc_testing.EchoStatus(code: 2, message: string.from(
+        message)))
+    let _ = grpc_testing.test_service_full_duplex_call_send(mut s, stream_req)
+    let _ = grpc.close_send(mut s)
+    match grpc_testing.test_service_full_duplex_call_next(mut s) {
+        Error(st) => if is(st, Unknown) && st.message == message {
+            Ok(())
+        } else {
+            Error("FullDuplexCall answered another status or message")
+        },
+        Ok(_) => Error("FullDuplexCall did not answer the status"),
+    }
+}
+
+fn has(md: List[(String, Bytes)], key: String, value: Bytes) -> bool {
+    for i in 0u64 .. list.len(md) {
+        if md[i].0 == key && md[i].1 == value {
+            return true
+        }
+    }
+    false
+}
+
+fn echo_options() -> grpc.CallOptions {
+    let mut o = grpc.call_options()
+    let initial: Bytes = clone(b"test_initial_metadata_value")
+    let trailing: Bytes = clone(b"\xab\xab\xab")
+    list.push(mut o.metadata, (string.from("x-grpc-test-echo-initial"), take initial))
+    list.push(mut o.metadata, (string.from("x-grpc-test-echo-trailing-bin"), take trailing))
+    take o
+}
+
+fn echoed(s: grpc.ClientStream) -> bool {
+    let trailing = match grpc.final_status(s) {
+        Some(st) => has(st.metadata, "x-grpc-test-echo-trailing-bin", b"\xab\xab\xab"),
+        None => false,
+    }
+    trailing && has(grpc.response_metadata(s), "x-grpc-test-echo-initial",
+        b"test_initial_metadata_value")
+}
+
+fn custom_metadata(ch: grpc.Channel) -> Result[(), String] waits {
+    // The unary call goes over the bytes API, which shows the call's metadata.
+    let mut req = grpc_testing.simple_request()
+    req.response_size = 314159
+    req.payload = payload_of(271828)
+    let mut encoded: Bytes = list.new()
+    grpc_testing.simple_request_encode(req, mut encoded)
+    let Ok(take unary) = grpc.server_stream(ch, "/grpc.testing.TestService/UnaryCall", encoded,
+        echo_options()) else {
+        return Error("UnaryCall did not open")
+    }
+    let mut u = take unary
+    loop {
+        match grpc.recv(mut u) {
+            Ok(Some(_)) => {},
+            Ok(None) => break,
+            Error(_) => return Error("UnaryCall failed"),
+        }
+    }
+    if !echoed(u) {
+        return Error("UnaryCall did not echo the metadata")
+    }
+    let Ok(take opened) = grpc_testing.test_service_full_duplex_call(ch, echo_options()) else {
+        return Error("FullDuplexCall did not open")
+    }
+    let mut s = take opened
+    let _ = grpc_testing.test_service_full_duplex_call_send(mut s, output_request(314159, 271828))
+    let _ = grpc.close_send(mut s)
+    loop {
+        match grpc_testing.test_service_full_duplex_call_next(mut s) {
+            Ok(Some(_)) => {},
+            Ok(None) => break,
+            Error(_) => return Error("FullDuplexCall failed"),
+        }
+    }
+    if !echoed(s) {
+        return Error("FullDuplexCall did not echo the metadata")
+    }
+    Ok(())
+}
+
+fn unimplemented_method(ch: grpc.Channel) -> Result[(), String] waits {
+    match grpc_testing.test_service_unimplemented_call(ch, grpc_testing.empty(),
+        grpc.call_options()) {
+        Error(st) => if is(st, Unimplemented) {
+            Ok(())
+        } else {
+            Error("the status is not UNIMPLEMENTED")
+        },
+        Ok(_) => Error("UnimplementedCall answered OK"),
+    }
+}
+
+fn unimplemented_service(ch: grpc.Channel) -> Result[(), String] waits {
+    match grpc_testing.unimplemented_service_unimplemented_call(ch, grpc_testing.empty(),
+        grpc.call_options()) {
+        Error(st) => if is(st, Unimplemented) {
+            Ok(())
+        } else {
+            Error("the status is not UNIMPLEMENTED")
+        },
+        Ok(_) => Error("UnimplementedService answered OK"),
+    }
+}
+
+fn timeout_on_sleeping_server(ch: grpc.Channel, c: Clock) -> Result[(), String] waits {
+    let mut o = grpc.call_options()
+    o.deadline_ns = Some(host.mono_ns(c) + 1000000)
+    let mut s = match grpc_testing.test_service_full_duplex_call(ch, o) {
+        Ok(take opened) => take opened,
+        Error(st) => return if is(st, DeadlineExceeded) {
+            Ok(())
+        } else {
+            Error("the open failed with another status")
+        },
+    }
+    // A request that asks for no response: the server waits for the next one.
+    let mut req = grpc_testing.streaming_output_call_request()
+    req.payload = payload_of(27182)
+    let _ = grpc_testing.test_service_full_duplex_call_send(mut s, req)
+    match grpc_testing.test_service_full_duplex_call_next(mut s) {
+        Error(st) => if is(st, DeadlineExceeded) {
+            Ok(())
+        } else {
+            Error("the status is not DEADLINE_EXCEEDED")
+        },
+        Ok(_) => Error("the call did not time out"),
+    }
+}
+
+fn health_serving(ch: grpc.Channel) -> Result[(), String] waits {
+    match grpc_health_v1.health_check(ch, grpc_health_v1.health_check_request(),
+        grpc.call_options()) {
+        Ok(resp) => if resp.status == SERVING {
+            Ok(())
+        } else {
+            Error("the server is not SERVING")
+        },
+        Error(_) => Error("Health/Check failed"),
+    }
+}
+
+fn run_case(ch: grpc.Channel, c: Clock, name: String) -> Result[(), String] waits {
+    if name == "empty_unary" {
+        empty_unary(ch)
+    } else if name == "large_unary" {
+        large_unary(ch)
+    } else if name == "client_streaming" {
+        client_streaming(ch)
+    } else if name == "server_streaming" {
+        server_streaming(ch)
+    } else if name == "ping_pong" {
+        ping_pong(ch)
+    } else if name == "empty_stream" {
+        empty_stream(ch)
+    } else if name == "status_code_and_message" {
+        echoed_status(ch, "test status message")
+    } else if name == "special_status_message" {
+        echoed_status(ch, "\t\ntest with whitespace\r\nand Unicode BMP ☺ and non-BMP 😈\t\n")
+    } else if name == "custom_metadata" {
+        custom_metadata(ch)
+    } else if name == "unimplemented_method" {
+        unimplemented_method(ch)
+    } else if name == "unimplemented_service" {
+        unimplemented_service(ch)
+    } else if name == "timeout_on_sleeping_server" {
+        timeout_on_sleeping_server(ch, c)
+    } else if name == "health" {
+        health_serving(ch)
+    } else {
+        Error("unknown test case")
+    }
+}
+
+fn file(d: Dir, name: String) -> Bytes waits {
+    let size = result.unwrap(host.stat(d, name)).size
+    let mut f = result.unwrap(host.open(d, name, Read))
+    let mut data: Bytes = list.with_capacity(size)
+    while list.len(data) < size {
+        if result.unwrap(host.read(mut f, mut data)) == 0 {
+            break
+        }
+    }
+    result.unwrap(host.close(take f))
+    take data
+}
+
+fn arg(argv: Args, i: u64) -> String {
+    let a: String = clone(option.unwrap(args.get(argv, i)))
+    take a
+}
+
+fn call(n: Net, c: Clock, tasks: Tasks, d: Dir, out: Stdout, argv: Args) -> Result[(), Exit] waits {
+    let mut port: u64 = 0
+    for b in string.as_bytes(arg(argv, 1)) {
+        port = port * 10 + int.widen(b - b'0')
+    }
+    let tls = arg(argv, 2) == "tls"
+    let (name, trust, cases): (String, Trust, String) = if tls {
+        (arg(argv, 3), Roots(file(d, arg(argv, 4))), arg(argv, 5))
+    } else {
+        (string.from("localhost"), System, arg(argv, 3))
+    }
+    let mut cfg = grpc.channel_config()
+    cfg.tls = tls
+    let target = h2.conn.Target(addr: Addr(ip: V4(2130706433), port: int.narrow(port)),
+        name: take name, trust: take trust)
+    let until = At(c, int.saturating_add(host.mono_ns(c), 10000000000u64))
+    let Ok(take ch) = grpc.channel(n, tasks, c, target, cfg, until) else {
+        let _ = stdout.write(out, "FAIL connect\n")
+        return Error(Exit(status: 1))
+    }
+    let mut failed = false
+    let mut from: u64 = 0
+    let all = string.as_bytes(cases)
+    for at in 0u64 .. list.len(all) + 1 {
+        if at < list.len(all) && all[at] != b',' {
+            continue
+        }
+        let case_name = string.slice(cases, from, at)
+        from = at + 1
+        let mut line = string.new()
+        match run_case(ch, c, case_name) {
+            Ok(()) => string.push(mut line, "ok "),
+            Error(why) => {
+                failed = true
+                string.push(mut line, "FAIL ")
+                string.push(mut line, why)
+                string.push(mut line, ": ")
+            },
+        }
+        string.push(mut line, case_name)
+        string.push_char(mut line, '\n')
+        let _ = stdout.write(out, line)
+    }
+    grpc.close(take ch, At(c, int.saturating_add(host.mono_ns(c), 5000000000u64)))
+    if failed {
+        return Error(Exit(status: 1))
+    }
+    Ok(())
+}
+
+pub fn main(n: Net, c: Clock, tasks: Tasks, d: Dir, r: Random, out: Stdout, argv: Args) -> Result[
+    (), Exit] waits {
+    if arg(argv, 0) == "serve" {
+        return serve(n, c, tasks, d, r, out, arg(argv, 1) == "tls")
+    }
+    call(n, c, tasks, d, out, argv)
+}

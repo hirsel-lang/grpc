@@ -1,0 +1,403 @@
+// The gRPC server (PROTOCOL-HTTP2, the server's reading of requests and its responses).
+// h2 runs one task per stream within its advertised stream limit, cancels that task when
+// the peer resets the stream or the deadline passes, sends the deadline's and a failed
+// handler's final HEADERS, and enforces the peer's PING interval. This file routes each
+// request to a method and speaks the gRPC framing on the stream.
+/// What a handler knows about its call. deadline_ns is absolute on the server's
+/// monotonic clock; metadata holds the decoded bytes of -bin values.
+pub type Context: send {
+    path: String,
+    deadline_ns: Option[u64],
+    metadata: List[(String, Bytes)]
+}
+
+type Method[S] = UnaryMethod(fn(S, Bytes, Context) -> Result[Bytes, Status] waits) | StreamMethod(
+    fn(S, mut ServerStream, Context) -> Result[(), Status] waits)
+
+/// The methods a server answers, by path.
+pub opaque type Router[S]: shareable + send {
+    paths: List[String],
+    methods: List[Method[S]]
+}
+
+/// A streaming call on the server: requests are read with receive, responses written
+/// with reply. The handler's result is the call's status.
+pub opaque type ServerStream {
+    stream: h2.conn.Stream,
+    deframer: wire.Deframer,
+    data: Bytes,
+    at: u64,
+    request_ended: bool,
+    head_sent: bool,
+    headers: List[(String, Bytes)],
+    trailing: List[(String, Bytes)]
+}
+
+/// h2's connection settings and the largest request message accepted.
+pub type ServerConfig {
+    connection: h2.conn.Options,
+    message_max: u64
+}
+
+/// h2's defaults with a failed handler answered INTERNAL, a peer PING interval of five
+/// minutes with two strikes (grpc-go's enforcement policy), and 4 MiB request messages.
+pub fn server_config() -> ServerConfig {
+    let mut connection = h2.conn.options()
+    connection.min_peer_ping_ns = 300000000000
+    connection.peer_ping_strikes = 2
+    ServerConfig(connection: take connection, message_max: wire.MESSAGE_MAX)
+}
+
+pub fn router[S]() -> Router[S] {
+    Router(paths: list.new(), methods: list.new())
+}
+
+/// Registers a method taking one request and returning one response.
+pub fn unary_method[S](mut r: Router[S], path: String, h: fn(S, Bytes, Context) -> Result[Bytes,
+    Status] waits) {
+    list.push(mut r.paths, string.from(path))
+    list.push(mut r.methods, UnaryMethod(h))
+}
+
+/// Registers a client-streaming, server-streaming or bidirectional method.
+pub fn stream_method[S](mut r: Router[S], path: String, h: fn(S, mut ServerStream, Context) ->
+    Result[(), Status] waits) {
+    list.push(mut r.paths, string.from(path))
+    list.push(mut r.methods, StreamMethod(h))
+}
+
+type App[S: shareable + send]: shareable + send {
+    router: Router[S],
+    state: S,
+    clock: Clock,
+    message_max: u64
+}
+
+// ---------------------------------------------------------------------------------------
+// Response heads.
+fn fields_for(st: Status, extra: u64) -> h2.hpack.Fields {
+    let mut room: u64 = 256 + string.byte_len(st.message) * 3 + extra
+    for i in 0u64 .. list.len(st.metadata) {
+        room += string.byte_len(st.metadata[i].0) + list.len(st.metadata[i].1) * 2 + 8
+    }
+    match h2.hpack.fields(room, list.len(st.metadata) + 6) {
+        Ok(take f) => take f,
+        Error(_) => core.fail("grpc: no room for response fields"),
+    }
+}
+
+fn push_metadata(mut f: h2.hpack.Fields, md: List[(String, Bytes)]) {
+    for i in 0u64 .. list.len(md) {
+        let key = string.as_bytes(md[i].0)
+        let mut value: Bytes = list.new()
+        wire.encode_value(key, md[i].1, mut value)
+        h2.hpack.push(mut f, key, value, false)
+    }
+}
+
+/// grpc-status, grpc-message when there is one, and the trailing metadata. Metadata a
+/// handler returned against the rules is replaced by INTERNAL.
+fn push_status(mut f: h2.hpack.Fields, st: Status) {
+    let valid = match wire.check_metadata(st.metadata) {
+        Ok(()) => true,
+        Error(_) => false,
+    }
+    let code = if valid {
+        st.code
+    } else {
+        Internal
+    }
+    let mut number = string.new()
+    string.push_u64(mut number, int.widen(code_number(code)))
+    push_field(mut f, "grpc-status", string.as_bytes(number))
+    if !valid {
+        push_field(mut f, "grpc-message", b"the handler returned invalid trailing metadata")
+        return
+    }
+    if st.message != "" {
+        let mut message: Bytes = list.new()
+        wire.encode_message(st.message, mut message)
+        push_field(mut f, "grpc-message", message)
+    }
+    push_metadata(mut f, st.metadata)
+}
+
+/// A Trailers-Only response: one HEADERS with :status http and the status.
+fn trailers_only(st: Status, http: Bytes) -> h2.hpack.Fields {
+    let mut f = fields_for(st, 0)
+    push_field(mut f, ":status", http)
+    push_field(mut f, "content-type", b"application/grpc")
+    push_status(mut f, st)
+    take f
+}
+
+fn trailers(st: Status) -> h2.hpack.Fields {
+    let mut f = fields_for(st, 0)
+    push_status(mut f, st)
+    take f
+}
+
+/// The final HEADERS h2 sends for st in either position.
+fn expiry(st: Status) -> h2.conn.Expiry {
+    Trailers(h2.conn.ExpiryHeaders(trailers_only: trailers_only(st, b"200"), trailers: trailers(
+        st)))
+}
+
+fn response_head(md: List[(String, Bytes)]) -> h2.hpack.Fields {
+    let mut room: u64 = 128
+    for i in 0u64 .. list.len(md) {
+        room += string.byte_len(md[i].0) + list.len(md[i].1) * 2 + 8
+    }
+    let mut f = match h2.hpack.fields(room, list.len(md) + 2) {
+        Ok(take f) => take f,
+        Error(_) => core.fail("grpc: no room for the response head"),
+    }
+    push_field(mut f, ":status", b"200")
+    push_field(mut f, "content-type", b"application/grpc")
+    push_metadata(mut f, md)
+    take f
+}
+
+// ---------------------------------------------------------------------------------------
+// Streams.
+fn server_status(e: h2.conn.Error) -> Status {
+    match e {
+        Timeout => text(DeadlineExceeded, "deadline exceeded"),
+        _ => text(Cancelled, "the client ended the call"),
+    }
+}
+
+/// The next request message, or None when the client has half-closed. A message over
+/// the server's message_max is RESOURCE_EXHAUSTED before its payload is read, and a
+/// compressed one UNIMPLEMENTED.
+pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
+    loop {
+        match wire.feed(mut s.deframer, s.data, mut s.at) {
+            Ok(Message(take m)) => return Ok(Some(take m)),
+            Ok(NeedMore) => {},
+            Error(TooLarge(_)) => return Error(text(ResourceExhausted,
+                "received message larger than message_max")),
+            Error(Compressed) => return Error(text(Unimplemented,
+                "compressed message without a negotiated encoding")),
+        }
+        if s.request_ended {
+            if !wire.between_messages(s.deframer) {
+                return Error(text(Internal, "the request ended inside a message"))
+            }
+            return Ok(None)
+        }
+        match h2.conn.next(s.stream) {
+            Ok(Body(take chunk, end_stream)) => {
+                s.data = take chunk
+                s.at = 0
+                s.request_ended = end_stream
+            },
+            Ok(Tail(_)) => {
+                s.request_ended = true
+            },
+            Ok(Head(_, _)) => return Error(text(Internal, "a second request head")),
+            Error(e) => return Error(server_status(e)),
+        }
+    }
+}
+
+/// Sets the response head's metadata. It has no effect once the head has gone out with
+/// the first reply.
+pub fn set_response_metadata(mut s: ServerStream, take metadata: List[(String, Bytes)]) -> Result[
+    (), Status] {
+    if let Error(_) = wire.check_metadata(metadata) {
+        return Error(text(InvalidArgument, "metadata key or value is not allowed"))
+    }
+    s.headers = take metadata
+    Ok(())
+}
+
+/// Sets the trailing metadata sent with the call's status, whatever the status is. A
+/// status's own metadata follows it.
+pub fn set_trailing_metadata(mut s: ServerStream, take metadata: List[(String, Bytes)]) -> Result[
+    (), Status] {
+    if let Error(_) = wire.check_metadata(metadata) {
+        return Error(text(InvalidArgument, "metadata key or value is not allowed"))
+    }
+    s.trailing = take metadata
+    Ok(())
+}
+
+fn send_head(mut s: ServerStream) -> Result[(), Status] waits {
+    if s.head_sent {
+        return Ok(())
+    }
+    match h2.conn.respond(s.stream, response_head(s.headers), false) {
+        Ok(()) => {
+            s.head_sent = true
+            Ok(())
+        },
+        Error(e) => Error(server_status(e)),
+    }
+}
+
+/// Sends one response message, after the response head if it has not gone out.
+pub fn reply(mut s: ServerStream, message: Bytes) -> Result[(), Status] waits {
+    send_head(mut s)?
+    let mut framed: Bytes = list.with_capacity(list.len(message) + wire.PREFIX_LEN)
+    wire.put_message(message, mut framed)
+    match h2.conn.write(s.stream, framed, false) {
+        Ok(()) => Ok(()),
+        Error(e) => Error(server_status(e)),
+    }
+}
+
+/// Ends the call with st: trailers after a response head, a Trailers-Only response
+/// without one.
+fn end_call(mut s: ServerStream, take st: Status) waits {
+    let mut last = take st
+    let mut all: List[(String, Bytes)] = core.replace(mut s.trailing, list.new())
+    for i in 0u64 .. list.len(last.metadata) {
+        let value: Bytes = clone(last.metadata[i].1)
+        list.push(mut all, (string.from(last.metadata[i].0), take value))
+    }
+    last.metadata = take all
+    // Response metadata set before a call that sends no message still goes out first.
+    if !s.head_sent && list.len(s.headers) != 0 {
+        let _ = send_head(mut s)
+    }
+    if s.head_sent {
+        let _ = h2.conn.finish(s.stream, trailers(last))
+    } else {
+        let _ = h2.conn.respond(s.stream, trailers_only(last, b"200"), true)
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// One request.
+fn find_method[S](r: Router[S], path: Bytes) -> Option[u64] {
+    for i in 0u64 .. list.len(r.paths) {
+        if string.as_bytes(r.paths[i]) == path {
+            return Some(i)
+        }
+    }
+    None
+}
+
+/// The entry point h2 runs for every request stream.
+fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
+    let mut stream = take opened
+    let (head, request_ended) = match h2.conn.next(stream) {
+        Ok(Head(take f, end_stream)) => (take f, end_stream),
+        _ => return,
+    }
+    // PROTOCOL-HTTP2 "Requests": a content type that is not gRPC is HTTP 415.
+    let grpc_type = match field(head, b"content-type") {
+        Some(take v) => is_grpc_content_type(v),
+        None => false,
+    }
+    if !grpc_type {
+        let mut refusal = match h2.hpack.fields(64, 1) {
+            Ok(take f) => take f,
+            Error(_) => return,
+        }
+        push_field(mut refusal, ":status", b"415")
+        let _ = h2.conn.respond(stream, refusal, true)
+        return
+    }
+    if field(head, b":method") != Some(clone(b"POST")) {
+        let _ = h2.conn.respond(stream, trailers_only(text(Unimplemented, "gRPC requests use POST"),
+            b"200"), true)
+        return
+    }
+    // A malformed grpc-timeout is answered as grpc-go answers it: HTTP 400 carrying
+    // INTERNAL.
+    let mut deadline_ns: Option[u64] = None
+    if let Some(take v) = field(head, b"grpc-timeout") {
+        match wire.parse_timeout(v) {
+            Some(ns) => {
+                deadline_ns = Some(int.saturating_add(host.mono_ns(app.clock), ns))
+            },
+            None => {
+                let _ = h2.conn.respond(stream, trailers_only(text(Internal,
+                    "malformed grpc-timeout"), b"400"), true)
+                return
+            },
+        }
+    }
+    let path = match field(head, b":path") {
+        Some(take p) => take p,
+        None => list.new(),
+    }
+    let Some(index) = find_method(app.router, path) else {
+        let _ = h2.conn.respond(stream, trailers_only(text(Unimplemented, "unknown method"),
+            b"200"), true)
+        return
+    }
+    let Some(take metadata) = metadata_of(head) else {
+        let _ = h2.conn.respond(stream, trailers_only(text(Internal, "malformed binary metadata"),
+            b"200"), true)
+        return
+    }
+    if let Some(at_ns) = deadline_ns {
+        if let Error(_) = h2.conn.set_deadline(mut stream, at_ns, expiry(text(DeadlineExceeded,
+            "deadline exceeded"))) {
+            return
+        }
+    }
+    let ctx = Context(path: string.from(app.router.paths[index]), deadline_ns,
+        metadata: take metadata)
+    let mut s = ServerStream(stream: take stream, deframer: wire.deframer(app.message_max),
+        data: list.new(), at: 0, request_ended, head_sent: false, headers: list.new(),
+        trailing: list.new())
+    let outcome: Result[(), Status] = match app.router.methods[index] {
+        StreamMethod(h) => h(app.state, mut s, ctx),
+        UnaryMethod(h) => unary_call(app.state, mut s, ctx, h),
+    }
+    match outcome {
+        Ok(()) => end_call(mut s, text(Ok, "")),
+        Error(take st) => end_call(mut s, take st),
+    }
+}
+
+/// The one request message of a unary or server-streaming call. Another number of
+/// requests is UNIMPLEMENTED (the server side of the protocol's cardinality rule).
+pub fn receive_one(mut s: ServerStream) -> Result[Bytes, Status] waits {
+    let request = match receive(mut s)? {
+        Some(take m) => take m,
+        None => return Error(text(Unimplemented, "the call needs one request message")),
+    }
+    if let Some(_) = receive(mut s)? {
+        return Error(text(Unimplemented, "the call takes one request message"))
+    }
+    Ok(take request)
+}
+
+fn unary_call[S](state: S, mut s: ServerStream, ctx: Context, h: fn(S, Bytes, Context) -> Result[
+    Bytes, Status] waits) -> Result[(), Status] waits {
+    let request = receive_one(mut s)?
+    let response = h(state, request, ctx)?
+    reply(mut s, response)
+}
+
+/// Serves gRPC on every listener: over TLS with ALPN h2 when identities is not empty,
+/// else cleartext with prior knowledge. Every handler shares state. Returns when every
+/// listener has failed.
+pub fn serve[S: shareable + send](take listeners: List[Listener], clock: Clock, tasks: Tasks,
+    take identities: List[std.https.Identity], take r: Router[S], take state: S,
+    cfg: ServerConfig) -> Result[(), h2.conn.Error] waits {
+    let app = App(router: take r, state: take state, clock, message_max: cfg.message_max)
+    let run: fn(App[S], take h2.conn.Stream) waits = handle
+    h2.conn.serve(take listeners, clock, tasks, take identities, server_options(cfg), take app, run)
+}
+
+/// Serves gRPC on one established transport.
+pub fn serve_connection[S: shareable + send](tasks: Tasks, clock: Clock, take r: ReadHalf,
+    take w: WriteHalf, take routes: Router[S], take state: S, cfg: ServerConfig) -> Result[(),
+    h2.conn.Error] waits {
+    let app = App(router: take routes, state: take state, clock, message_max: cfg.message_max)
+    let run: fn(App[S], take h2.conn.Stream) waits = handle
+    h2.conn.serve_connection(tasks, clock, take r, take w, server_options(cfg), take app, run)
+}
+
+fn server_options(cfg: ServerConfig) -> h2.conn.Options {
+    let mut o: h2.conn.Options = clone(cfg.connection)
+    // A handler that fails is INTERNAL with a fixed message; its failure text stays here.
+    o.on_handler_failure = expiry(text(Internal, "the handler failed"))
+    take o
+}
