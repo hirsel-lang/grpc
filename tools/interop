@@ -119,7 +119,8 @@ tonic_client() { # tonic_client <label> <flags...>
     fi
 }
 tonic_client cleartext --server_host=127.0.0.1 "--server_port=$clear"
-tonic_client TLS --server_host=localhost "--server_port=$tls" --use_tls=true "--ca_file=$run/ca.pem"
+tonic_client TLS --server_host=localhost "--server_port=$tls" --use_tls=true "--ca_file=$run/ca.pem" \
+    --server_host_override=localhost
 
 # grpcurl reads the schemas and calls the health and test services.
 schemas=$root/examples/interop/schemas
