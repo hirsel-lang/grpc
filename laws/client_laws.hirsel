@@ -18,7 +18,7 @@ fn law_network(take link: LawLink) waits {
     let mut plan = take initial
     let mut network = std.sim.net.new(std.sim.net.Config(queue_bytes: 16, fragment_bytes: 3,
         latency_ns: 0))
-    std.sim.net.set_source(mut network, V4(2130706433))
+    std.sim.net.set_source(mut network, V4(127, 0, 0, 1))
     let _ = std.sim.net.serve(network, mut plan, clock, take port)
 }
 
@@ -261,7 +261,7 @@ type Act: key = Stream | Unary | Cancel
 /// One call of kind act against a peer answering with reply.
 fn call(tasks: Tasks, world: LawWorld, reply: Bytes, o: grpc.CallOptions, act: Act) -> Result[
     Outcome, String] waits {
-    let Ok((take listener, addr)) = host.listen(world.net, Addr(ip: V4(2130706433), port: 0),
+    let Ok((take listener, addr)) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0),
         1) else {
         return Error("the scripted listener could not listen")
     }

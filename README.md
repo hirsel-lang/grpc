@@ -175,7 +175,6 @@ row above, because a binding covers every kind the package reaches.
 
 ```sh
 hirsel test . --locked --rerun --test-timeout 300 -j 2
-hirsel laws check .
 tools/check-packed
 eval "$(tools/install-peers /path/to/peers | sed 's/^/export /')"
 tools/check-generated "$PROTOC" "$PROTOC_GEN_HIRSEL"

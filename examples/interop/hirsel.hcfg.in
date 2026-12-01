@@ -1,6 +1,7 @@
 pkg_v1.Package(
     name: "hirsel.ai/grpc_interop",
     version: "1.0.0",
+    min_hirsel: "0.4.4",
     description: Some("The gRPC interoperability test service and client, and the health service"),
     charge: ChargeV1,
     sources: [
@@ -15,7 +16,7 @@ pkg_v1.Package(
         ("grpc", Published(package: "hirsel.ai/grpc", major: 1, root: "@GRPC_ROOT@", locator: Archive(
             "grpc.hpkg"), authority: [Net, Clock, Tasks, Secret])),
         ("h2", Published(package: "hirsel.ai/h2", major: 4,
-            root: "sha256:22a19743c0ee4df8808142dbddf326b8745817aef60c5e963cadafd840c42866",
+            root: "sha256:772f72fa2fb9c80e6dea2acdb59f9bed5e5765fd1efa31883c6e480c307a82f2",
             locator: Registry("https://pkg.hirsel.ai"), authority: [Net, Clock, Tasks, Secret])),
         ("proto", Published(package: "hirsel.ai/proto", major: 1,
             root: "@PROTO_ROOT@", locator: Archive("proto.hpkg"), authority: [])),

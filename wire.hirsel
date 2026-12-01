@@ -289,7 +289,7 @@ pub fn encode_value(key: Bytes, value: Bytes, mut out: Bytes) {
         return
     }
     let mut padded: Bytes = list.new()
-    std.base64.encode(value, mut padded)
+    std.base64.encode_bytes(mut padded, value)
     let mut n = list.len(padded)
     while n > 0 && padded[n - 1] == b'=' {
         n -= 1
@@ -307,7 +307,11 @@ pub fn decode_value(key: Bytes, value: Bytes) -> Option[Bytes] {
     while list.len(padded) % 4 != 0 {
         list.push(mut padded, b'=')
     }
-    std.base64.decode(padded)
+    let mut decoded: Bytes = list.new()
+    if !std.base64.decode(mut decoded, padded) {
+        return None
+    }
+    Some(take decoded)
 }
 
 // ---------------------------------------------------------------------------------------

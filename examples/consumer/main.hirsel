@@ -32,7 +32,7 @@ fn sim_network(take link: SimLink) waits {
     let mut plan = take initial
     let mut network = std.sim.net.new(std.sim.net.Config(queue_bytes: 16, fragment_bytes: 3,
         latency_ns: 0))
-    std.sim.net.set_source(mut network, V4(2130706433))
+    std.sim.net.set_source(mut network, V4(127, 0, 0, 1))
     let _ = std.sim.net.serve(network, mut plan, clock, take port)
 }
 
@@ -85,7 +85,7 @@ fn served(tasks: Tasks, accepting: bool) -> Result[(), Exit] waits {
     let (n, take port) = provide.net(bytes 4096)
     let link = task.spawn(tasks, bytes 4194304, SimLink(port: take port, clock, plan: take plan),
         sim_network)
-    let Ok((take listener, addr)) = host.listen(n, Addr(ip: V4(2130706433), port: 0), 1) else {
+    let Ok((take listener, addr)) = host.listen(n, Addr(ip: V4(127, 0, 0, 1), port: 0), 1) else {
         return Error(Exit(status: 1))
     }
     let server = task.spawn(tasks, bytes 33554432, ServerJob(listener: take listener, clock, tasks,

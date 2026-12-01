@@ -186,9 +186,9 @@ fn serve(n: Net, c: Clock, tasks: Tasks, d: Dir, r: Random, out: Stdout, tls: bo
         result.unwrap(host.write(mut f, std.https.roots(ca)))
         result.unwrap(host.close(take f))
         list.push(mut identities, result.unwrap(std.https.issue(mut ca, r, "localhost", sans(
-            Address(V4(2130706433)), Dns("localhost")))))
+            Address(V4(127, 0, 0, 1)), Dns("localhost")))))
     }
-    let (listener, addr) = result.unwrap(host.listen(n, Addr(ip: V4(2130706433), port: 0), 64))
+    let (listener, addr) = result.unwrap(host.listen(n, Addr(ip: V4(127, 0, 0, 1), port: 0), 64))
     let mut listeners: List[Listener] = list.new()
     list.push(mut listeners, take listener)
     let mut line = string.new()
@@ -568,7 +568,7 @@ fn call(n: Net, c: Clock, tasks: Tasks, d: Dir, out: Stdout, argv: Args) -> Resu
     }
     let mut cfg = grpc.channel_config()
     cfg.tls = tls
-    let target = h2.conn.Target(addr: Addr(ip: V4(2130706433), port: int.narrow(port)),
+    let target = h2.conn.Target(addr: Addr(ip: V4(127, 0, 0, 1), port: int.narrow(port)),
         name: take name, trust: take trust)
     let until = At(c, int.saturating_add(host.mono_ns(c), 10000000000u64))
     let Ok(take ch) = grpc.channel(n, tasks, c, target, cfg, until) else {

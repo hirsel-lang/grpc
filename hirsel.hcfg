@@ -1,13 +1,14 @@
 pkg_v1.Package(
     name: "hirsel.ai/grpc",
     version: "1.0.0",
+    min_hirsel: "0.4.4",
     description: Some("gRPC over HTTP/2 for Hirsel: a bytes-level client and server on hirsel.ai/h2"),
     charge: ChargeV1,
     sources: [("grpc.hirsel", "grpc"), ("wire.hirsel", "wire"), ("client.hirsel", "grpc"), ("server.hirsel", "grpc")],
     dependencies: [
         ("std", Toolchain(package: "std", major: 1, authority: [])),
         ("h2", Published(package: "hirsel.ai/h2", major: 4,
-            root: "sha256:22a19743c0ee4df8808142dbddf326b8745817aef60c5e963cadafd840c42866",
+            root: "sha256:772f72fa2fb9c80e6dea2acdb59f9bed5e5765fd1efa31883c6e480c307a82f2",
             locator: Registry("https://pkg.hirsel.ai"), authority: [Net, Clock, Tasks, Secret])),
     ],
     tests: Some(Tests(

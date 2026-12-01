@@ -128,7 +128,7 @@ type Reply {
 /// connection says GOAWAY or closes.
 fn exchange(tasks: Tasks, world: LawWorld, frames: Bytes, message_max: u64) -> Result[Reply,
     String] waits {
-    let Ok((take listener, addr)) = host.listen(world.net, Addr(ip: V4(2130706433), port: 0),
+    let Ok((take listener, addr)) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0),
         1) else {
         return Error("the law listener could not listen")
     }
