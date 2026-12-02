@@ -1,9 +1,24 @@
 // Root types of hirsel.ai/grpc: the status codes of the gRPC protocol and the Status a call
 // ends with. Pure data; the wire rules are in module wire, the client in client.hirsel.
 /// The gRPC status codes, in wire order: Ok is 0 and Unauthenticated is 16.
-pub type Code: key = Ok | Cancelled | Unknown | InvalidArgument | DeadlineExceeded | NotFound
-    | AlreadyExists | PermissionDenied | ResourceExhausted | FailedPrecondition | Aborted
-    | OutOfRange | Unimplemented | Internal | Unavailable | DataLoss | Unauthenticated
+pub type Code: key =
+    Ok
+    | Cancelled
+    | Unknown
+    | InvalidArgument
+    | DeadlineExceeded
+    | NotFound
+    | AlreadyExists
+    | PermissionDenied
+    | ResourceExhausted
+    | FailedPrecondition
+    | Aborted
+    | OutOfRange
+    | Unimplemented
+    | Internal
+    | Unavailable
+    | DataLoss
+    | Unauthenticated
 
 /// How a call ended. message is plain text (percent-encoding is a wire detail); metadata
 /// is the trailing metadata, with the decoded bytes of -bin values.

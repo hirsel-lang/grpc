@@ -122,13 +122,13 @@ pub fn messages_survive_every_data_boundary() -> Result[(), String] {
     }
     // A stream that ends inside a prefix or inside a payload is not between messages.
     let cut_prefix: Bytes = clone(list.slice(stream, 0u64, 8u64))
-    if deframe(cut_prefix, list.new(), 4096) != Ok(many(list.new(), own(b"<cut inside a message>"),
-        list.new())) {
+    if deframe(cut_prefix, list.new(), 4096) != Ok(
+        many(list.new(), own(b"<cut inside a message>"), list.new())) {
         return fail("end inside a prefix", "reported as whole")
     }
     let cut_payload: Bytes = clone(list.slice(stream, 0u64, 20u64))
-    if deframe(cut_payload, list.new(), 4096) != Ok(many(list.new(), own(b"\x7a"), own(
-        b"<cut inside a message>"))) {
+    if deframe(cut_payload, list.new(), 4096) != Ok(
+        many(list.new(), own(b"\x7a"), own(b"<cut inside a message>"))) {
         return fail("end inside a payload", "reported as whole")
     }
     Ok(())
@@ -138,8 +138,8 @@ pub fn messages_survive_every_data_boundary() -> Result[(), String] {
 pub fn oversized_and_compressed_messages_are_refused_at_the_prefix() -> Result[(), String] {
     // A length of exactly the limit is taken; one more is refused from the five prefix
     // bytes alone, with no payload byte offered, so nothing was buffered for it.
-    if deframe(b"\x00\x00\x00\x00\x04abcd", list.new(), 4) != Ok(many(own(b"abcd"), list.new(),
-        list.new())) {
+    if deframe(b"\x00\x00\x00\x00\x04abcd", list.new(), 4) != Ok(
+        many(own(b"abcd"), list.new(), list.new())) {
         return fail("length at the limit", "refused")
     }
     if deframe(b"\x00\x00\x00\x00\x05", list.new(), 4) != Error(TooLarge(5)) {

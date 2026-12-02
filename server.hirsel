@@ -140,8 +140,8 @@ fn trailers(st: Status) -> h2.hpack.Fields {
 
 /// The final HEADERS h2 sends for st in either position.
 fn expiry(st: Status) -> h2.conn.Expiry {
-    Trailers(h2.conn.ExpiryHeaders(trailers_only: trailers_only(st, b"200"), trailers: trailers(
-        st)))
+    Trailers(
+        h2.conn.ExpiryHeaders(trailers_only: trailers_only(st, b"200"), trailers: trailers(st)))
 }
 
 fn response_head(md: List[(String, Bytes)]) -> h2.hpack.Fields {
@@ -176,10 +176,10 @@ pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
         match wire.feed(mut s.deframer, s.data, mut s.at) {
             Ok(Message(take m)) => return Ok(Some(take m)),
             Ok(NeedMore) => {},
-            Error(TooLarge(_)) => return Error(text(ResourceExhausted,
-                "received message larger than message_max")),
-            Error(Compressed) => return Error(text(Unimplemented,
-                "compressed message without a negotiated encoding")),
+            Error(TooLarge(_)) => return Error(
+                text(ResourceExhausted, "received message larger than message_max")),
+            Error(Compressed) => return Error(
+                text(Unimplemented, "compressed message without a negotiated encoding")),
         }
         if s.request_ended {
             if !wire.between_messages(s.deframer) {
@@ -306,8 +306,8 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
         None => false,
     }
     if !is_post {
-        let _ = h2.conn.respond(stream, trailers_only(text(Unimplemented, "gRPC requests use POST"),
-            b"200"), true)
+        let _ = h2.conn.respond(stream,
+            trailers_only(text(Unimplemented, "gRPC requests use POST"), b"200"), true)
         return
     }
     // A malformed grpc-timeout is answered as grpc-go answers it: HTTP 400 carrying
@@ -319,8 +319,8 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
                 deadline_ns = Some(int.saturating_add(host.mono_ns(app.clock), ns))
             },
             None => {
-                let _ = h2.conn.respond(stream, trailers_only(text(Internal,
-                    "malformed grpc-timeout"), b"400"), true)
+                let _ = h2.conn.respond(stream,
+                    trailers_only(text(Internal, "malformed grpc-timeout"), b"400"), true)
                 return
             },
         }
@@ -335,13 +335,13 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
         return
     }
     let Some(take metadata) = metadata_of(head) else {
-        let _ = h2.conn.respond(stream, trailers_only(text(Internal, "malformed binary metadata"),
-            b"200"), true)
+        let _ = h2.conn.respond(stream,
+            trailers_only(text(Internal, "malformed binary metadata"), b"200"), true)
         return
     }
     if let Some(at_ns) = deadline_ns {
-        if let Error(_) = h2.conn.set_deadline(mut stream, at_ns, expiry(text(DeadlineExceeded,
-            "deadline exceeded"))) {
+        if let Error(_) = h2.conn.set_deadline(mut stream, at_ns,
+            expiry(text(DeadlineExceeded, "deadline exceeded"))) {
             return
         }
     }

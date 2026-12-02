@@ -81,7 +81,7 @@ pub fn put_message(message: Bytes, mut out: Bytes) {
 
 // ---------------------------------------------------------------------------------------
 // grpc-timeout: 1 to 8 ASCII digits and a unit, H M S m u n.
-const UNITS: Inline[(u8, u64), 6] =[(b'n', 1), (b'u', 1000), (b'm', 1000000), (b'S', 1000000000), (
+const UNITS: Inline[(u8, u64), 6] = [(b'n', 1), (b'u', 1000), (b'm', 1000000), (b'S', 1000000000), (
     b'M', 60000000000), (b'H', 3600000000000)]
 
 const TIMEOUT_VALUE_MAX: u64 = 99999999

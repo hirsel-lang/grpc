@@ -132,8 +132,8 @@ fn exchange(tasks: Tasks, world: LawWorld, frames: Bytes, message_max: u64) -> R
         1) else {
         return Error("the law listener could not listen")
     }
-    let server = task.spawn(tasks, bytes 33554432, ServeJob(listener: take listener,
-        clock: world.clock, tasks, message_max), serve_one)
+    let server = task.spawn(tasks, bytes 33554432,
+        ServeJob(listener: take listener, clock: world.clock, tasks, message_max), serve_one)
     let Ok(take socket) = host.connect(world.net, addr, Never) else {
         return Error("the scripted client could not connect")
     }
@@ -155,8 +155,8 @@ fn exchange(tasks: Tasks, world: LawWorld, frames: Bytes, message_max: u64) -> R
             break
         }
         if f.kind == GOAWAY {
-            reply.goaway = Some((f.payload[7], clone(list.slice(f.payload, 8u64, list.len(
-                f.payload)))))
+            reply.goaway = Some(
+                (f.payload[7], clone(list.slice(f.payload, 8u64, list.len(f.payload)))))
             reply.ended_ns = f.at_ns
             break
         }
@@ -261,8 +261,8 @@ fn a_unary_call_is_answered_with_head_message_and_ok_trailers(tasks: Tasks) -> R
         ping(), b"0")?
     // application/grpc+proto is the same protocol.
     let proto = request_head("POST", "/law.Echo/Call", "application/grpc+proto", no_extra())
-    full_response_is("application/grpc+proto", exchange(tasks, world, unary_frames(proto, ping()),
-        4194304), ping(), b"0")?
+    full_response_is("application/grpc+proto",
+        exchange(tasks, world, unary_frames(proto, ping()), 4194304), ping(), b"0")?
     // The request message split inside its prefix and inside its payload.
     let whole = ping()
     let mut split = headers(echo_head, false)
@@ -271,19 +271,19 @@ fn a_unary_call_is_answered_with_head_message_and_ok_trailers(tasks: Tasks) -> R
     list.append(mut split, data(list.slice(whole, 7u64, 9u64), true))
     full_response_is("split request", exchange(tasks, world, split, 4194304), ping(), b"0")?
     // -bin request metadata arrives decoded, padded or not.
-    let padded = request_head("POST", "/law.Echo/Metadata", "application/grpc", one_extra("k-bin",
-        "Zm8="))
+    let padded = request_head("POST", "/law.Echo/Metadata", "application/grpc",
+        one_extra("k-bin", "Zm8="))
     full_response_is("padded -bin", exchange(tasks, world, unary_frames(padded, ping()), 4194304),
         b"\x00\x00\x00\x00\x02fo", b"0")?
-    let bare = request_head("POST", "/law.Echo/Metadata", "application/grpc", one_extra("k-bin",
-        "Zm8"))
+    let bare = request_head("POST", "/law.Echo/Metadata", "application/grpc",
+        one_extra("k-bin", "Zm8"))
     full_response_is("unpadded -bin", exchange(tasks, world, unary_frames(bare, ping()), 4194304),
         b"\x00\x00\x00\x00\x02fo", b"0")?
     // A bidirectional call: two requests in one DATA frame, echoed, then OK.
     let chat_head = request_head("POST", "/law.Echo/Chat", "application/grpc", no_extra())
     let two = join(ping(), ping(), none())
-    full_response_is("bidirectional echo", exchange(tasks, world, unary_frames(chat_head, two),
-        4194304), two, b"0")
+    full_response_is("bidirectional echo",
+        exchange(tasks, world, unary_frames(chat_head, two), 4194304), two, b"0")
 }
 
 @test
@@ -314,33 +314,36 @@ fn requests_the_protocol_refuses_get_the_protocols_answers(tasks: Tasks) -> Resu
     trailers_only_is("GET", exchange(tasks, world, headers(get, true), 4194304), b"200", b"12")?
     // A path no method has.
     let unknown = request_head("POST", "/law.Echo/Nope", "application/grpc", no_extra())
-    trailers_only_is("unknown method", exchange(tasks, world, unary_frames(unknown, ping()),
-        4194304), b"200", b"12")?
+    trailers_only_is("unknown method",
+        exchange(tasks, world, unary_frames(unknown, ping()), 4194304), b"200", b"12")?
     // A malformed grpc-timeout, as grpc-go answers it: HTTP 400 with INTERNAL.
-    let bad = request_head("POST", "/law.Echo/Call", "application/grpc", one_extra("grpc-timeout",
-        "5x"))
+    let bad = request_head("POST", "/law.Echo/Call", "application/grpc",
+        one_extra("grpc-timeout", "5x"))
     trailers_only_is("grpc-timeout 5x", exchange(tasks, world, unary_frames(bad, ping()), 4194304),
         b"400", b"13")?
-    let long = request_head("POST", "/law.Echo/Call", "application/grpc", one_extra("grpc-timeout",
-        "123456789S"))
-    trailers_only_is("grpc-timeout of nine digits", exchange(tasks, world, unary_frames(long,
-        ping()), 4194304), b"400", b"13")?
+    let long = request_head("POST", "/law.Echo/Call", "application/grpc",
+        one_extra("grpc-timeout", "123456789S"))
+    trailers_only_is("grpc-timeout of nine digits",
+        exchange(tasks, world, unary_frames(long, ping()), 4194304), b"400", b"13")?
     // Unary cardinality: no request message, and two.
     let echo_head = request_head("POST", "/law.Echo/Call", "application/grpc", no_extra())
     trailers_only_is("no request message", exchange(tasks, world, headers(echo_head, true),
         4194304), b"200", b"12")?
-    trailers_only_is("two request messages", exchange(tasks, world, unary_frames(echo_head, join(
-        ping(), ping(), none())), 4194304), b"200", b"12")?
+    trailers_only_is("two request messages",
+        exchange(tasks, world, unary_frames(echo_head, join(ping(), ping(), none())), 4194304),
+        b"200", b"12")?
     // A request message one byte over message_max, refused from its prefix alone: the
     // payload is never sent and the stream stays open, yet the answer arrives.
     let over = join(headers(echo_head, false), data(b"\x00\x00\x00\x00\x05", false), none())
     trailers_only_is("over message_max", exchange(tasks, world, over, 4), b"200", b"8")?
     // Compressed-Flag 1 with no encoding negotiated.
-    trailers_only_is("compressed flag", exchange(tasks, world, unary_frames(echo_head,
-        b"\x01\x00\x00\x00\x01x"), 4194304), b"200", b"12")?
+    trailers_only_is("compressed flag",
+        exchange(tasks, world, unary_frames(echo_head, b"\x01\x00\x00\x00\x01x"), 4194304), b"200",
+        b"12")?
     // The request ends inside a message.
-    trailers_only_is("cut request", exchange(tasks, world, unary_frames(echo_head,
-        b"\x00\x00\x00\x00\x04pi"), 4194304), b"200", b"13")
+    trailers_only_is("cut request",
+        exchange(tasks, world, unary_frames(echo_head, b"\x00\x00\x00\x00\x04pi"), 4194304), b"200",
+        b"13")
 }
 
 @test
@@ -402,8 +405,8 @@ fn grpc_timeout_ends_the_call_with_deadline_exceeded_at_the_deadline(tasks: Task
     String] waits {
     let world = law_world(tasks)
     // 100m is 100 ms; the handler would sleep for 60 s.
-    let slow = request_head("POST", "/law.Echo/Sleep", "application/grpc", one_extra("grpc-timeout",
-        "100m"))
+    let slow = request_head("POST", "/law.Echo/Sleep", "application/grpc",
+        one_extra("grpc-timeout", "100m"))
     let got = exchange(tasks, world, unary_frames(slow, ping()), 4194304)
     let ended = match got {
         Ok(r) => r.ended_ns,

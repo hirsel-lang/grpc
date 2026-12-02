@@ -162,8 +162,8 @@ fn health_watch(app: App, req: grpc_health_v1.HealthCheckRequest, mut s: grpc.Se
 }
 
 fn health(app: App, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] waits {
-    grpc_health_v1.health_dispatch(grpc_health_v1.HealthHandlers(check: health_check,
-        watch: health_watch), app, mut s, ctx)
+    grpc_health_v1.health_dispatch(
+        grpc_health_v1.HealthHandlers(check: health_check, watch: health_watch), app, mut s, ctx)
 }
 
 fn sans(take first: std.x509_build.San, take second: std.x509_build.San) -> List[
@@ -187,8 +187,8 @@ fn serve(n: Net, c: Clock, tasks: Tasks, d: Dir, r: Random, out: Stdout, tls: bo
         std.https.push_roots(mut roots, ca)
         result.unwrap(host.write(mut f, roots))
         result.unwrap(host.close(take f))
-        list.push(mut identities, result.unwrap(std.https.issue(mut ca, r, "localhost", sans(
-            Address(V4(127, 0, 0, 1)), Dns("localhost")))))
+        list.push(mut identities, result.unwrap(std.https.issue(mut ca, r, "localhost",
+            sans(Address(V4(127, 0, 0, 1)), Dns("localhost")))))
     }
     let (listener, addr) = result.unwrap(host.listen(n, Addr(ip: V4(127, 0, 0, 1), port: 0), 64))
     let mut listeners: List[Listener] = list.new()
@@ -233,9 +233,9 @@ fn output_request(response_size: i32, request_size: i32) ->
     take req
 }
 
-const REQUEST_SIZES: Inline[i32, 4] =[27182, 8, 1828, 45904]
+const REQUEST_SIZES: Inline[i32, 4] = [27182, 8, 1828, 45904]
 
-const RESPONSE_SIZES: Inline[i32, 4] =[31415, 9, 2653, 58979]
+const RESPONSE_SIZES: Inline[i32, 4] = [31415, 9, 2653, 58979]
 
 fn empty_unary(ch: grpc.Channel) -> Result[(), String] waits {
     match grpc_testing.test_service_empty_call(ch, grpc_testing.empty(), grpc.call_options()) {
@@ -314,8 +314,8 @@ fn ping_pong(ch: grpc.Channel) -> Result[(), String] waits {
     }
     let mut s = take opened
     for i in 0u64 .. 4 {
-        if let Error(_) = grpc_testing.test_service_full_duplex_call_send(mut s, output_request(
-            RESPONSE_SIZES[i], REQUEST_SIZES[i])) {
+        if let Error(_) = grpc_testing.test_service_full_duplex_call_send(mut s,
+            output_request(RESPONSE_SIZES[i], REQUEST_SIZES[i])) {
             return Error("a request was refused")
         }
         let wide: u32 = int.truncate(RESPONSE_SIZES[i])
@@ -364,8 +364,8 @@ fn echoed_status(ch: grpc.Channel, message: String) -> Result[(), String] waits 
     }
     let mut s = take opened
     let mut stream_req = grpc_testing.streaming_output_call_request()
-    stream_req.response_status = Some(grpc_testing.EchoStatus(code: 2, message: string.from(
-        message)))
+    stream_req.response_status = Some(
+        grpc_testing.EchoStatus(code: 2, message: string.from(message)))
     let _ = grpc_testing.test_service_full_duplex_call_send(mut s, stream_req)
     let _ = grpc.close_send(mut s)
     match grpc_testing.test_service_full_duplex_call_next(mut s) {

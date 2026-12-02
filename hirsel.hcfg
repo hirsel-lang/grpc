@@ -10,9 +10,9 @@ pkg_v1.Package(
     dependencies: [
         ("std", Toolchain(package: "std", major: 1, authority: [])),
         ("h2", Published(package: "hirsel.ai/h2", major: 4,
-            root: "sha256:34fd46808af032227691a0f62bc7fff75c376188a3971db13d358df8b1245f4d",
+            root: "sha256:c1ec9704ffedb1d5e46f990e6f64d2861cd09aeb644a31f83052eec40586cd97",
             locator: Git(url: "https://github.com/hirsel-lang/h2",
-            rev: "3cc55e76640e785227c9e880e094be509d403b00", reference: None, dir: None),
+            rev: "ada9404070e47b7deac10b95a5c6bcf4ee4201a3", reference: None, dir: None),
             authority: [Net, Clock, Tasks, Secret])),
     ],
     tests: Some(Tests(
