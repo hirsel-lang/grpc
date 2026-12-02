@@ -147,7 +147,7 @@ fn exchange(tasks: Tasks, world: LawWorld, frames: Bytes, message_max: u64) -> R
     if let Error(_) = write_all(mut writer, start, Never) {
         return Error("the scripted client could not write")
     }
-    let mut d = result.unwrap(h2.hpack.decoder(4096, 16384))
+    let mut d = h2.hpack.decoder(4096)
     let mut reply = Reply(heads: list.new(), head_ends: list.new(), body: list.new(), reset: None,
         goaway: None, ended_ns: 0)
     loop {

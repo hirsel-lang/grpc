@@ -446,7 +446,7 @@ fn status_text_and_metadata_cross_the_wire_decoded(tasks: Tasks) -> Result[(), S
         return fail("request", "no HEADERS reached the peer")
     }
     let block = outcome.seen[0].payload
-    let mut d = result.unwrap(h2.hpack.decoder(4096, 16384))
+    let mut d = h2.hpack.decoder(4096)
     let mut f = result.unwrap(h2.hpack.fields(4096, 32))
     let Ok(_) = h2.hpack.decode(mut d, block, 0, list.len(block), 65536, mut f) else {
         return fail("request", "the head did not decode")
@@ -597,7 +597,7 @@ fn a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes(tasks: Ta
     // The connection opens at time 0 with no latency, so the whole 2.5 s remains when the
     // head is written: 2500000 µs is the finest unit that fits 8 digits.
     let block = outcome.seen[0].payload
-    let mut d = result.unwrap(h2.hpack.decoder(4096, 16384))
+    let mut d = h2.hpack.decoder(4096)
     let mut f = result.unwrap(h2.hpack.fields(4096, 32))
     let Ok(_) = h2.hpack.decode(mut d, block, 0, list.len(block), 65536, mut f) else {
         return fail("deadline", "the request head did not decode")
