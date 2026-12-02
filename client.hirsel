@@ -89,9 +89,9 @@ fn transport_status(e: h2.conn.Error) -> Status {
     }
 }
 
-fn field(f: h2.hpack.Fields, name: Bytes) -> Option[Bytes] {
+fn field(f: h2.hpack.Fields, name: Bytes) -> Option[View[Bytes]] in f {
     match h2.hpack.find(f, name) {
-        Some(i) => Some(clone(h2.hpack.value(f, i))),
+        Some(i) => Some(h2.hpack.value(f, i)),
         None => None,
     }
 }
@@ -101,21 +101,16 @@ fn decimal(v: Bytes) -> Option[u64] {
     if n == 0 || n > 9 {
         return None
     }
-    let mut out: u64 = 0
-    for c in v {
-        if c < b'0' || c > b'9' {
-            return None
-        }
-        let digit: u64 = int.widen(c - b'0')
-        out = out * 10 + digit
+    match std.int.parse_decimal_span(v, 0, n, 999999999) {
+        Ok(value) => Some(value),
+        Error(_) => None,
     }
-    Some(out)
 }
 
 fn is_grpc_content_type(v: Bytes) -> bool {
     let base = b"application/grpc"
     let n = list.len(base)
-    if list.len(v) < n || list.slice(v, 0, n) != base {
+    if !std.list.starts_with(v, base) {
         return false
     }
     list.len(v) == n || v[n] == b'+' || v[n] == b';'
@@ -145,13 +140,13 @@ fn metadata_of(f: h2.hpack.Fields) -> Option[List[(String, Bytes)]] {
 fn trailer_status(f: h2.hpack.Fields) -> Status {
     let number = match field(f, b"grpc-status") {
         None => return text(Internal, "the stream ended without grpc-status"),
-        Some(take v) => match decimal(v) {
+        Some(v) => match decimal(v) {
             Some(n) => n,
             None => return text(Internal, "malformed grpc-status"),
         },
     }
     let message = match field(f, b"grpc-message") {
-        Some(take v) => wire.decode_message(v),
+        Some(v) => wire.decode_message(v),
         None => string.new(),
     }
     let metadata = match metadata_of(f) {
@@ -176,7 +171,7 @@ fn head_status(f: h2.hpack.Fields, end_stream: bool) -> Option[Status] {
         }
     }
     let http = match field(f, b":status") {
-        Some(take v) => match decimal(v) {
+        Some(v) => match decimal(v) {
             Some(n) => n,
             None => return Some(text(Internal, "malformed :status")),
         },
@@ -188,7 +183,7 @@ fn head_status(f: h2.hpack.Fields, end_stream: bool) -> Option[Status] {
         return Some(text(wire.http_code(http), message))
     }
     let grpc_type = match field(f, b"content-type") {
-        Some(take v) => is_grpc_content_type(v),
+        Some(v) => is_grpc_content_type(v),
         None => false,
     }
     if !grpc_type {

@@ -38,8 +38,6 @@ jobs:
           tar -xzf "$archive" -C "$prefix"
           test -x "$prefix/hirsel"
           echo "$prefix" >> "$GITHUB_PATH"
-          tools/registry-config "$RUNNER_TEMP/xdg-config"
-          echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config" >> "$GITHUB_ENV"
       - name: Run the package laws
         run: |
           hirsel test . --locked --rerun --test-timeout 300 -j 2
@@ -70,8 +68,6 @@ jobs:
           tar -xzf "$archive" -C "$prefix"
           test -x "$prefix/hirsel"
           echo "$prefix" >> "$GITHUB_PATH"
-          tools/registry-config "$RUNNER_TEMP/xdg-config"
-          echo "XDG_CONFIG_HOME=$RUNNER_TEMP/xdg-config" >> "$GITHUB_ENV"
       - name: Install grpc-go, tonic, grpcurl, protoc and protoc-gen-hirsel at their pins
         run: tools/install-peers "$RUNNER_TEMP/peers" >> "$GITHUB_ENV"
       - name: Check the generated example sources against the generator

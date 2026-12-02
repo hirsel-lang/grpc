@@ -11,8 +11,9 @@ pub type Context: send {
     metadata: List[(String, Bytes)]
 }
 
-type Method[S] = UnaryMethod(fn(S, Bytes, Context) -> Result[Bytes, Status] waits) | StreamMethod(
-    fn(S, mut ServerStream, Context) -> Result[(), Status] waits)
+type Method[S] =
+    UnaryMethod(fn(S, Bytes, Context) -> Result[Bytes, Status] waits)
+    | StreamMethod(fn(S, mut ServerStream, Context) -> Result[(), Status] waits)
 
 /// The methods a server answers, by path.
 pub opaque type Router[S]: shareable + send {
@@ -288,7 +289,7 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
     }
     // PROTOCOL-HTTP2 "Requests": a content type that is not gRPC is HTTP 415.
     let grpc_type = match field(head, b"content-type") {
-        Some(take v) => is_grpc_content_type(v),
+        Some(v) => is_grpc_content_type(v),
         None => false,
     }
     if !grpc_type {
@@ -300,7 +301,11 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
         let _ = h2.conn.respond(stream, refusal, true)
         return
     }
-    if field(head, b":method") != Some(clone(b"POST")) {
+    let is_post = match field(head, b":method") {
+        Some(method) => method == b"POST",
+        None => false,
+    }
+    if !is_post {
         let _ = h2.conn.respond(stream, trailers_only(text(Unimplemented, "gRPC requests use POST"),
             b"200"), true)
         return
@@ -308,7 +313,7 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
     // A malformed grpc-timeout is answered as grpc-go answers it: HTTP 400 carrying
     // INTERNAL.
     let mut deadline_ns: Option[u64] = None
-    if let Some(take v) = field(head, b"grpc-timeout") {
+    if let Some(v) = field(head, b"grpc-timeout") {
         match wire.parse_timeout(v) {
             Some(ns) => {
                 deadline_ns = Some(int.saturating_add(host.mono_ns(app.clock), ns))
@@ -320,11 +325,11 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
             },
         }
     }
-    let path = match field(head, b":path") {
-        Some(take p) => take p,
-        None => list.new(),
+    let route = match field(head, b":path") {
+        Some(path) => find_method(app.router, path),
+        None => find_method(app.router, b""),
     }
-    let Some(index) = find_method(app.router, path) else {
+    let Some(index) = route else {
         let _ = h2.conn.respond(stream, trailers_only(text(Unimplemented, "unknown method"),
             b"200"), true)
         return

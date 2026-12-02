@@ -35,23 +35,23 @@ pub fn deframer(message_max: u64) -> Deframer {
 /// any payload byte is taken; the de-framer is unusable after an error.
 pub fn feed(mut d: Deframer, input: Bytes, mut at: u64) -> Result[Step, FrameError] {
     let end = list.len(input)
-    while list.len(d.prefix) < PREFIX_LEN {
-        if at == end {
+    let prefix_len = list.len(d.prefix)
+    if prefix_len < PREFIX_LEN {
+        let n = std.order.min(PREFIX_LEN - prefix_len, end - at)
+        list.append(mut d.prefix, list.slice(input, at, at + n))
+        at += n
+        if list.len(d.prefix) < PREFIX_LEN {
             return Ok(NeedMore)
         }
-        list.push(mut d.prefix, input[at])
-        at += 1
-        if list.len(d.prefix) == PREFIX_LEN {
-            if d.prefix[0] != 0 {
-                return Error(Compressed)
-            }
-            let n: u32 = list.word_be(d.prefix, 1)
-            let declared: u64 = int.widen(n)
-            if declared > d.max {
-                return Error(TooLarge(declared))
-            }
-            d.need = declared
+        if d.prefix[0] != 0 {
+            return Error(Compressed)
         }
+        let size: u32 = list.word_be(d.prefix, 1)
+        let declared: u64 = int.widen(size)
+        if declared > d.max {
+            return Error(TooLarge(declared))
+        }
+        d.need = declared
     }
     let take_n = std.order.min(d.need - list.len(d.body), end - at)
     list.append(mut d.body, list.slice(input, at, at + take_n))
@@ -121,13 +121,8 @@ pub fn parse_timeout(v: Bytes) -> Option[u64] {
     if n < 2 || n > 9 {
         return None
     }
-    let mut count: u64 = 0
-    for i in 0u64 .. n - 1 {
-        if v[i] < b'0' || v[i] > b'9' {
-            return None
-        }
-        let digit: u64 = int.widen(v[i] - b'0')
-        count = count * 10 + digit
+    let Ok(count) = std.int.parse_decimal_span(v, 0, n - 1, TIMEOUT_VALUE_MAX) else {
+        return None
     }
     for (unit, ns) in UNITS {
         if unit == v[n - 1] {
@@ -139,14 +134,6 @@ pub fn parse_timeout(v: Bytes) -> Option[u64] {
 
 // ---------------------------------------------------------------------------------------
 // grpc-message: percent-encoded UTF-8.
-fn hex_digit(v: u8) -> u8 {
-    if v < 10 {
-        b'0' + v
-    } else {
-        b'A' + v - 10
-    }
-}
-
 /// Percent-encodes message for grpc-message: bytes 0x20 to 0x7E other than '%' pass,
 /// every other byte becomes %XX in upper-case hex.
 pub fn encode_message(message: String, mut out: Bytes) {
@@ -154,24 +141,12 @@ pub fn encode_message(message: String, mut out: Bytes) {
         if c >= 0x20 && c <= 0x7e && c != b'%' {
             list.push(mut out, c)
         } else {
+            let (hi, lo) = std.hex.encode_byte(c, true)
             list.push(mut out, b'%')
-            list.push(mut out, hex_digit(c >> 4))
-            list.push(mut out, hex_digit(c & 15))
+            list.push(mut out, hi)
+            list.push(mut out, lo)
         }
     }
-}
-
-fn hex_value(c: u8) -> Option[u8] {
-    if c >= b'0' && c <= b'9' {
-        return Some(c - b'0')
-    }
-    if c >= b'a' && c <= b'f' {
-        return Some(c - b'a' + 10)
-    }
-    if c >= b'A' && c <= b'F' {
-        return Some(c - b'A' + 10)
-    }
-    None
 }
 
 /// Decodes a grpc-message value. A '%' not followed by two hex digits is kept as it is,
@@ -183,7 +158,9 @@ pub fn decode_message(v: Bytes) -> String {
     let mut i: u64 = 0
     while i < n {
         if v[i] == b'%' && i + 2 < n {
-            if let (Some(hi), Some(lo)) = (hex_value(v[i + 1]), hex_value(v[i + 2])) {
+            let hi = std.hex.digit(v[i + 1])
+            let lo = std.hex.digit(v[i + 2])
+            if hi < 16 && lo < 16 {
                 list.push(mut raw, hi * 16 + lo)
                 i += 3
                 continue
@@ -231,10 +208,6 @@ fn lossy(bad: Bytes) -> String {
 /// Why caller metadata was refused, with the index of the entry.
 pub type MetadataError: key = BadKey(u64) | Reserved(u64) | BadValue(u64)
 
-fn has_prefix(b: Bytes, prefix: Bytes) -> bool {
-    list.len(b) >= list.len(prefix) && list.slice(b, 0, list.len(prefix)) == prefix
-}
-
 fn has_suffix(b: Bytes, suffix: Bytes) -> bool {
     let n = list.len(b)
     let k = list.len(suffix)
@@ -248,7 +221,8 @@ pub fn is_binary(key: Bytes) -> bool {
 
 /// Names the protocol owns: grpc-*, and the fields every call sets itself.
 pub fn is_reserved(key: Bytes) -> bool {
-    has_prefix(key, b"grpc-") || key == b"content-type" || key == b"te" || key == b"user-agent"
+    std.list.starts_with(key, b"grpc-") || key == b"content-type" || key == b"te" || key ==
+        b"user-agent"
 }
 
 /// Checks caller metadata: a key is one or more of 0-9 a-z _ . - and is not reserved; a
@@ -288,13 +262,9 @@ pub fn encode_value(key: Bytes, value: Bytes, mut out: Bytes) {
         list.append(mut out, value)
         return
     }
-    let mut padded: Bytes = list.new()
-    std.base64.encode_bytes(mut padded, value)
-    let mut n = list.len(padded)
-    while n > 0 && padded[n - 1] == b'=' {
-        n -= 1
-    }
-    list.append(mut out, list.slice(padded, 0, n))
+    std.base64.encode_bytes(mut out, value)
+    let padding = (3 - list.len(value) % 3) % 3
+    list.truncate(mut out, list.len(out) - padding)
 }
 
 /// The metadata value of a received field: under a -bin key the base64 is decoded, with
@@ -303,11 +273,19 @@ pub fn decode_value(key: Bytes, value: Bytes) -> Option[Bytes] {
     if !is_binary(key) {
         return Some(clone(value))
     }
-    let mut padded: Bytes = clone(value)
-    while list.len(padded) % 4 != 0 {
-        list.push(mut padded, b'=')
-    }
+    let remainder = list.len(value) % 4
     let mut decoded: Bytes = list.new()
+    if remainder == 0 {
+        if !std.base64.decode(mut decoded, value) {
+            return None
+        }
+        return Some(take decoded)
+    }
+    if remainder == 1 {
+        return None
+    }
+    let mut padded: Bytes = clone(value)
+    list.fill(mut padded, 4 - remainder, b'=')
     if !std.base64.decode(mut decoded, padded) {
         return None
     }
