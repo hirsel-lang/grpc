@@ -6,7 +6,7 @@ on:
     branches: [main]
     tags: ['v*']
   schedule:
-    - cron: '0 1 * * *'
+    - cron: '40 1 * * *'
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@main
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@c80739d56db14466115377517ea348059ed8fb93
     with:
       allow: '{".":"Net,Clock,Tasks,Secret"}'
       checks: tools/check-packed
@@ -34,7 +34,7 @@ jobs:
         with:
           go-version: '1.26.0'
           cache: false
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-github@main
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-github@9f1e88da356426563542c8826f11c91b276e7c18
       - name: Install grpc-go, tonic, grpcurl, protoc and protoc-gen-hirsel at their pins
         run: tools/install-peers "$RUNNER_TEMP/peers" >> "$GITHUB_ENV"
       - name: Check the generated example sources against the generator
