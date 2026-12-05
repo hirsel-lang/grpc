@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The generated-code law: examples/interop holds exactly what protoc-gen-hirsel's grpc option
 # writes for examples/interop/schemas, so the code the interop matrix exercises is the
-# generator's. Usage: tools/check-generated <protoc> <protoc-gen-hirsel> [--write]
+# generator's, formatted. Usage: tools/check-generated <protoc> <protoc-gen-hirsel> [--write]
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 protoc=$1 plugin=$2
@@ -11,6 +11,8 @@ trap 'rm -rf -- "$scratch"' EXIT
 "$protoc" -I "$example/schemas" "--plugin=protoc-gen-hirsel=$plugin" "--hirsel_out=$scratch" \
     --hirsel_opt=grpc health.proto grpc/testing/empty.proto grpc/testing/messages.proto \
     grpc/testing/test.proto
+# The checked-in sources pass `hirsel fmt --check`, so the law compares formatted output.
+hirsel fmt "$scratch" > /dev/null
 if [[ ${3:-} == --write ]]; then
     cp -r "$scratch/." "$example/"
     exit 0
