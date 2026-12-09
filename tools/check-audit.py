@@ -18,7 +18,7 @@ expected = {
 }
 
 with open(sys.argv[1], encoding="utf-8") as source:
-    packages = {package["id"]: package for package in json.load(source)["packages"]}
+    packages = {package["id"]: package for package in json.load(source)["result"]["packages"]}
 
 package = packages["hirsel.ai/grpc@1"]
 card = package["card"]

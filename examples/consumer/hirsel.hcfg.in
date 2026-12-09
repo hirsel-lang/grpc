@@ -1,7 +1,7 @@
 pkg_v1.Package(
     name: "hirsel.ai/grpc_consumer",
     version: "1.0.0",
-    min_hirsel: "0.4.4",
+    min_hirsel: "0.5.0",
     description: Some("Packed gRPC consumer for the authority check"),
     charge: ChargeV1,
     sources: [("main.hirsel", "main")],
@@ -10,9 +10,9 @@ pkg_v1.Package(
         ("grpc", Published(package: "hirsel.ai/grpc", major: 1, root: "@GRPC_ROOT@",
             locator: Archive("grpc.hpkg"), authority: [Net, Clock, Tasks, Secret])),
         ("h2", Published(package: "hirsel.ai/h2", major: 4,
-            root: "sha256:c1ec9704ffedb1d5e46f990e6f64d2861cd09aeb644a31f83052eec40586cd97",
+            root: "sha256:02ceec3e3e14233f85644b92f7f922803fac364b3bd8ef156c6fde8a9f032d4c",
             locator: Git(url: "https://github.com/hirsel-lang/h2",
-            rev: "ada9404070e47b7deac10b95a5c6bcf4ee4201a3", reference: None, dir: None),
+            rev: "024d6a815020a361a4c9ea68e4ec22f9f01a8dd9", reference: None, dir: None),
             authority: [Net, Clock, Tasks, Secret])),
     ],
 )
