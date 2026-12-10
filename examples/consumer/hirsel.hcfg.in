@@ -10,7 +10,7 @@ pkg_v1.Package(
         ("grpc", Published(package: "hirsel.ai/grpc", major: 1, root: "@GRPC_ROOT@",
             locator: Archive("grpc.hpkg"), authority: [Net, Clock, Tasks, Secret])),
         ("h2", Published(package: "hirsel.ai/h2", major: 4,
-            root: "sha256:f3816b17c43f216e7d8061bf9bbcdd587b8a3847b10404bb620ebd70b967345e",
+            root: "sha256:b5b1da4356ee68af5b50f3fe654106e0e63f903f9958460609a9294ad9126c51",
             locator: Registry("https://pkg.hirsel.ai"),
             authority: [Net, Clock, Tasks, Secret])),
     ],

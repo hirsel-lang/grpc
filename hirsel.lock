@@ -3,15 +3,15 @@ pkg_v1.Lock(
     packages: [
         ("hirsel.ai/grpc@1", LockRow(
             kind: Member(
-                version: "1.0.1",
+                version: "1.0.2",
                 dir: ".",
             ),
             edges: ["hirsel.ai/h2@4", "std@1"],
         )),
         ("hirsel.ai/h2@4", LockRow(
             kind: Published(
-                version: "4.2.2",
-                root: "sha256:f3816b17c43f216e7d8061bf9bbcdd587b8a3847b10404bb620ebd70b967345e",
+                version: "4.2.3",
+                root: "sha256:b5b1da4356ee68af5b50f3fe654106e0e63f903f9958460609a9294ad9126c51",
                 source: Registry("https://pkg.hirsel.ai"),
             ),
             edges: ["std@1"],
