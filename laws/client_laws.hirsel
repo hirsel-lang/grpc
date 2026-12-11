@@ -18,8 +18,10 @@ fn law_clock(take initial: std.sim.world.World) waits {
 fn law_network(take link: LawLink) waits {
     let LawLink(port: take port, tasks, net, clock, plan: take initial) = take link
     let mut plan = take initial
-    let mut network = std.sim.net.new(
-        std.sim.net.Config(queue_bytes: 16, fragment_bytes: 3, latency_ns: 0))
+    let mut network = std
+        .sim
+        .net
+        .new(std.sim.net.Config(queue_bytes: 16, fragment_bytes: 3, latency_ns: 0))
     std.sim.net.set_source(mut network, V4(127, 0, 0, 1))
     let _ = std.sim.net.serve(tasks, net, network, mut plan, clock, take port)
 }
@@ -37,8 +39,12 @@ fn law_world(tasks: Tasks) -> LawWorld {
     let plan = std.sim.world.detach(mut world)
     let ticker = task.spawn(tasks, bytes 65536, take world, law_clock)
     let (n, take port) = provide.net(bytes 4096)
-    let link = task.spawn(tasks, bytes 4194304,
-        LawLink(port: take port, tasks, net: n, clock, plan: take plan), law_network)
+    let link = task.spawn(
+        tasks,
+        bytes 4194304,
+        LawLink(port: take port, tasks, net: n, clock, plan: take plan),
+        law_network,
+    )
     LawWorld(clock, net: n, ticker: take ticker, link: take link)
 }
 
@@ -79,11 +85,16 @@ fn lit(mut block: Bytes, name: String, value: String) {
 
 /// HEADERS on stream 1 with END_HEADERS, and END_STREAM when last.
 fn headers(block: Bytes, last: bool) -> Bytes {
-    raw_frame(HEADERS, if last {
-        5
-    } else {
-        4
-    }, 1, block)
+    raw_frame(
+        HEADERS,
+        if last {
+            5
+        } else {
+            4
+        },
+        1,
+        block,
+    )
 }
 
 /// The response head every gRPC server sends: :status 200 and the content type.
@@ -114,11 +125,16 @@ fn trailers(grpc_status: String) -> Bytes {
 }
 
 fn data(payload: Bytes, last: bool) -> Bytes {
-    raw_frame(DATA, if last {
-        1
-    } else {
-        0
-    }, 1, payload)
+    raw_frame(
+        DATA,
+        if last {
+            1
+        } else {
+            0
+        },
+        1,
+        payload,
+    )
 }
 
 fn reset(code: u8) -> Bytes {
@@ -201,8 +217,13 @@ fn read_frame(mut r: ReadHalf, clock: Clock) -> Result[Frame, NetError] waits {
         let byte: u32 = int.widen(head[i])
         stream = (stream << 8) | byte
     }
-    Ok(Frame(kind: head[3], flags: head[4], stream: stream & 0x7fffffff, payload: take payload,
-        at_ns: host.mono_ns(clock)))
+    Ok(Frame(
+        kind: head[3],
+        flags: head[4],
+        stream: stream & 0x7fffffff,
+        payload: take payload,
+        at_ns: host.mono_ns(clock),
+    ))
 }
 
 // ---------------------------------------------------------------------------------------
@@ -261,22 +282,40 @@ type Outcome {
 type Act: key = Stream | Unary | Cancel
 
 /// One call of kind act against a peer answering with reply.
-fn call(tasks: Tasks, world: LawWorld, reply: Bytes, o: grpc.CallOptions, act: Act) -> Result[
-    Outcome, String] waits {
-    let Ok((take listener, addr)) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0),
-        1) else {
+fn call(
+    tasks: Tasks,
+    world: LawWorld,
+    reply: Bytes,
+    o: grpc.CallOptions,
+    act: Act,
+) -> Result[Outcome, String] waits {
+    let Ok(
+        (take listener, addr),
+    ) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0), 1) else {
         return Error("the scripted listener could not listen")
     }
-    let peer = task.spawn(tasks, bytes 1048576,
-        Script(listener: take listener, clock: world.clock, reply: clone(reply)), scripted)
+    let peer = task.spawn(
+        tasks,
+        bytes 1048576,
+        Script(listener: take listener, clock: world.clock, reply: clone(reply)),
+        scripted,
+    )
     let mut cfg = grpc.channel_config()
     cfg.tls = false
     cfg.authority = string.from("law.test")
     cfg.connection.task_bytes = 8388608
     let target = h2.conn.Target(addr, name: string.from("law.test"), trust: System)
     let started = host.mono_ns(world.clock)
-    let Ok(take ch) = grpc.channel(world.net, tasks, world.clock, target, cfg,
-        At(world.clock, started + 1000000000)) else {
+    let Ok(
+        take ch,
+    ) = grpc.channel(
+        world.net,
+        tasks,
+        world.clock,
+        target,
+        cfg,
+        At(world.clock, started + 1000000000),
+    ) else {
         return Error("the client could not connect")
     }
     let mut messages: List[Bytes] = list.new()
@@ -324,15 +363,25 @@ fn call(tasks: Tasks, world: LawWorld, reply: Bytes, o: grpc.CallOptions, act: A
     let ended_ns = host.mono_ns(world.clock)
     grpc.close(take ch, At(world.clock, ended_ns + 1000000000))
     match task.join(take peer) {
-        Ok(Ok(take seen)) => Ok(Outcome(messages: take messages, status: take status,
-            ended_ns: ended_ns, seen: take seen)),
+        Ok(
+            Ok(take seen),
+        ) => Ok(Outcome(
+            messages: take messages,
+            status: take status,
+            ended_ns: ended_ns,
+            seen: take seen,
+        )),
         Ok(Error(take why)) => Error(take why),
         Error(_) => Error("the scripted peer task failed"),
     }
 }
 
-fn expect(label: String, got: Result[Outcome, String], code: grpc.Code, messages: u64) -> Result[(),
-    String] {
+fn expect(
+    label: String,
+    got: Result[Outcome, String],
+    code: grpc.Code,
+    messages: u64,
+) -> Result[(), String] {
     let outcome = match got {
         Ok(o) => o,
         Error(why) => return fail(label, why),
@@ -362,8 +411,12 @@ fn stream_call(tasks: Tasks, world: LawWorld, reply: Bytes) -> Result[Outcome, S
 /// Whether the peer saw RST_STREAM with the given code on the call's stream.
 fn saw_reset(seen: List[Frame], code: u8) -> bool {
     for f in seen {
-        if f.kind == RST_STREAM && list.len(f.payload) == 4 && f.payload[3] == code &&
-            f.payload[0] == 0 && f.payload[1] == 0 && f.payload[2] == 0 {
+        if f.kind == RST_STREAM
+            && list.len(f.payload) == 4
+            && f.payload[3] == code
+            && f.payload[0] == 0
+            && f.payload[1] == 0
+            && f.payload[2] == 0 {
             return true
         }
     }
@@ -373,47 +426,103 @@ fn saw_reset(seen: List[Frame], code: u8) -> bool {
 // ---------------------------------------------------------------------------------------
 // PROTOCOL-HTTP2 "Responses" and the status derivation order.
 @test
-fn grpc_status_is_authoritative_and_a_clean_end_without_it_is_internal(tasks: Tasks) -> Result[(),
-    String] waits {
+fn grpc_status_is_authoritative_and_a_clean_end_without_it_is_internal(
+    tasks: Tasks,
+) -> Result[(), String] waits {
     let world = law_world(tasks)
     // Response-Headers, one message, Trailers with grpc-status 0.
-    expect("head, message, OK trailers",
-        stream_call(tasks, world, join(ok_head(), data(pong(), false), trailers("0"))), Ok, 1)?
+    expect(
+        "head, message, OK trailers",
+        stream_call(tasks, world, join(ok_head(), data(pong(), false), trailers("0"))),
+        Ok,
+        1,
+    )?
     // The same in two DATA frames cut inside the prefix, then two messages in one frame.
     let whole = pong()
-    let cut = join(data(list.slice(whole, 0u64, 3u64), false),
-        data(list.slice(whole, 3u64, 9u64), false), none())
-    expect("message split inside its prefix",
-        stream_call(tasks, world, join(ok_head(), cut, trailers("0"))), Ok, 1)?
-    expect("two messages in one DATA frame", stream_call(tasks, world,
-        join(ok_head(), data(join(pong(), pong(), none()), false), trailers("0"))), Ok, 2)?
+    let cut = join(
+        data(list.slice(whole, 0u64, 3u64), false),
+        data(list.slice(whole, 3u64, 9u64), false),
+        none(),
+    )
+    expect(
+        "message split inside its prefix",
+        stream_call(tasks, world, join(ok_head(), cut, trailers("0"))),
+        Ok,
+        1,
+    )?
+    expect(
+        "two messages in one DATA frame",
+        stream_call(
+            tasks,
+            world,
+            join(ok_head(), data(join(pong(), pong(), none()), false), trailers("0")),
+        ),
+        Ok,
+        2,
+    )?
     // Trailers-Only: one HEADERS with END_STREAM carrying the status.
-    expect("trailers-only NOT_FOUND",
-        stream_call(tasks, world, only("200", "application/grpc", "5")), NotFound, 0)?
+    expect(
+        "trailers-only NOT_FOUND",
+        stream_call(tasks, world, only("200", "application/grpc", "5")),
+        NotFound,
+        0,
+    )?
     // grpc-status wins over the HTTP status (the mapping applies only without it).
-    expect("grpc-status 7 under :status 503",
-        stream_call(tasks, world, only("503", "application/grpc", "7")), PermissionDenied, 0)?
+    expect(
+        "grpc-status 7 under :status 503",
+        stream_call(tasks, world, only("503", "application/grpc", "7")),
+        PermissionDenied,
+        0,
+    )?
     // A status number no code has.
-    expect("grpc-status 99", stream_call(tasks, world, join(ok_head(), trailers("99"), none())),
-        Unknown, 0)?
+    expect(
+        "grpc-status 99",
+        stream_call(tasks, world, join(ok_head(), trailers("99"), none())),
+        Unknown,
+        0,
+    )?
     // A clean end with no grpc-status: on DATA, in trailers, in a trailers-only head.
-    expect("END_STREAM on DATA",
-        stream_call(tasks, world, join(ok_head(), data(pong(), true), none())), Internal, 1)?
+    expect(
+        "END_STREAM on DATA",
+        stream_call(tasks, world, join(ok_head(), data(pong(), true), none())),
+        Internal,
+        1,
+    )?
     let mut bare: Bytes = list.new()
     lit(mut bare, "x-other", "1")
-    expect("trailers without grpc-status",
-        stream_call(tasks, world, join(ok_head(), headers(bare, true), none())), Internal, 0)?
-    expect("trailers-only without grpc-status",
-        stream_call(tasks, world, only("200", "application/grpc", "")), Internal, 0)?
+    expect(
+        "trailers without grpc-status",
+        stream_call(tasks, world, join(ok_head(), headers(bare, true), none())),
+        Internal,
+        0,
+    )?
+    expect(
+        "trailers-only without grpc-status",
+        stream_call(tasks, world, only("200", "application/grpc", "")),
+        Internal,
+        0,
+    )?
     // Trailers arriving inside a message: the message is incomplete.
-    expect("trailers inside a message", stream_call(tasks, world,
-        join(ok_head(), data(list.slice(whole, 0u64, 7u64), false), trailers("0"))), Internal, 0)?
+    expect(
+        "trailers inside a message",
+        stream_call(
+            tasks,
+            world,
+            join(ok_head(), data(list.slice(whole, 0u64, 7u64), false), trailers("0")),
+        ),
+        Internal,
+        0,
+    )?
     // RFC 9113 §8.1: a server that has answered in full resets a still-open request with
     // NO_ERROR. The response stands.
     let mut answered = join(ok_head(), data(pong(), false), trailers("0"))
     list.append(mut answered, reset(0))
-    expect("complete response, then RST_STREAM(NO_ERROR)",
-        call(tasks, world, answered, grpc.call_options(), Unary), Ok, 1)
+    expect(
+        "complete response, then RST_STREAM(NO_ERROR)",
+        call(tasks, world, answered, grpc.call_options(), Unary),
+        Ok,
+        1,
+    )
 }
 
 @test
@@ -431,16 +540,26 @@ fn status_text_and_metadata_cross_the_wire_decoded(tasks: Tasks) -> Result[(), S
     let mut o = grpc.call_options()
     list.push(mut o.metadata, (string.from("k-bin"), own(b"fo")))
     list.push(mut o.metadata, (string.from("x-key"), own(b"v 1")))
-    let Ok(outcome) = call(tasks, world, join(headers(head, false), headers(tail, true), none()), o,
-        Stream) else {
+    let Ok(
+        outcome,
+    ) = call(
+        tasks,
+        world,
+        join(headers(head, false), headers(tail, true), none()),
+        o,
+        Stream,
+    ) else {
         return fail("call", "did not run")
     }
     let st: grpc.Status = clone(outcome.status)
     if st.code != FailedPrecondition || st.message != "50% 系" {
         return fail("trailers", "grpc-status 9 or its percent-decoded message was lost")
     }
-    if list.len(st.metadata) != 2 || st.metadata[0].0 != "x-tail" || st.metadata[0].1 != b"last" ||
-        st.metadata[1].0 != "t-bin" || st.metadata[1].1 != b"fo" {
+    if list.len(st.metadata) != 2
+        || st.metadata[0].0 != "x-tail"
+        || st.metadata[0].1 != b"last"
+        || st.metadata[1].0 != "t-bin"
+        || st.metadata[1].1 != b"fo" {
         return fail("trailers", "wrong trailing metadata")
     }
     // The request head, read back with an HPACK decoder: PROTOCOL-HTTP2 "Requests".
@@ -494,12 +613,23 @@ fn wants(f: h2.hpack.Fields, name: String, value: Bytes) -> Result[(), String] {
 // ---------------------------------------------------------------------------------------
 // PROTOCOL-HTTP2 "HTTP2 Transport Mapping": RST_STREAM codes, at every point of a call.
 @test
-fn a_stream_reset_maps_by_its_code_at_every_point_of_a_call(tasks: Tasks) -> Result[(),
-    String] waits {
+fn a_stream_reset_maps_by_its_code_at_every_point_of_a_call(
+    tasks: Tasks,
+) -> Result[(), String] waits {
     let world = law_world(tasks)
     // (RFC 9113 §7 code, the gRPC code the mapping table gives it).
-    let rows: Inline[(u8, grpc.Code), 7] = [(0x0, Internal), (0x1, Internal), (0x2, Internal), (0x7,
-        Unavailable), (0x8, Cancelled), (0xb, ResourceExhausted), (0xc, PermissionDenied)]
+    let rows: Inline[
+        (u8, grpc.Code),
+        7,
+    ] = [
+        (0x0, Internal),
+        (0x1, Internal),
+        (0x2, Internal),
+        (0x7, Unavailable),
+        (0x8, Cancelled),
+        (0xb, ResourceExhausted),
+        (0xc, PermissionDenied),
+    ]
     let whole = pong()
     for (wire_code, want) in rows {
         let mut label = string.from("RST_STREAM code ")
@@ -508,8 +638,11 @@ fn a_stream_reset_maps_by_its_code_at_every_point_of_a_call(tasks: Tasks) -> Res
         expect(cat(label, " before the response head"), got0, want, 0)?
         let got1 = stream_call(tasks, world, join(ok_head(), reset(wire_code), none()))
         expect(cat(label, " after the response head"), got1, want, 0)?
-        let got2 = stream_call(tasks, world,
-            join(ok_head(), data(list.slice(whole, 0u64, 7u64), false), reset(wire_code)))
+        let got2 = stream_call(
+            tasks,
+            world,
+            join(ok_head(), data(list.slice(whole, 0u64, 7u64), false), reset(wire_code)),
+        )
         expect(cat(label, " inside a message"), got2, want, 0)?
         // After a whole message the status is still the reset's; whether the message
         // queued ahead of the reset is delivered is h2's choice, so only the code is read.
@@ -571,14 +704,16 @@ fn goaway_below_the_stream_is_unavailable(tasks: Tasks) -> Result[(), String] wa
 // ---------------------------------------------------------------------------------------
 // Deadlines on the virtual clock.
 @test
-fn a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes(tasks: Tasks) -> Result[(),
-    String] waits {
+fn a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes(
+    tasks: Tasks,
+) -> Result[(), String] waits {
     let world = law_world(tasks)
     // A peer that answers the head and one message, then goes quiet.
     let mut o = grpc.call_options()
     o.deadline_ns = Some(host.mono_ns(world.clock) + 2500000000)
-    let Ok(outcome) = call(tasks, world, join(ok_head(), data(pong(), false), none()), o,
-        Stream) else {
+    let Ok(
+        outcome,
+    ) = call(tasks, world, join(ok_head(), data(pong(), false), none()), o, Stream) else {
         return fail("deadline", "the call did not run")
     }
     if outcome.status.code != DeadlineExceeded || list.len(outcome.messages) != 1 {
@@ -626,16 +761,28 @@ fn refusals_reset_the_stream_and_bad_metadata_opens_none(tasks: Tasks) -> Result
     // the stream is cancelled so the peer stops sending.
     let mut small = grpc.call_options()
     small.message_max = 3
-    let Ok(over) = call(tasks, world,
-        join(ok_head(), data(list.slice(pong(), 0u64, 5u64), false), none()), small, Stream) else {
+    let Ok(
+        over,
+    ) = call(
+        tasks,
+        world,
+        join(ok_head(), data(list.slice(pong(), 0u64, 5u64), false), none()),
+        small,
+        Stream,
+    ) else {
         return fail("over message_max", "the call did not run")
     }
     if over.status.code != ResourceExhausted || !saw_reset(over.seen, 8) {
         return fail("over message_max", "not RESOURCE_EXHAUSTED with RST_STREAM(CANCEL)")
     }
     // Compressed-Flag 1 with no encoding negotiated.
-    let Ok(packed) = stream_call(tasks, world,
-        join(ok_head(), data(b"\x01\x00\x00\x00\x01x", false), none())) else {
+    let Ok(
+        packed,
+    ) = stream_call(
+        tasks,
+        world,
+        join(ok_head(), data(b"\x01\x00\x00\x00\x01x", false), none()),
+    ) else {
         return fail("compressed flag", "the call did not run")
     }
     if packed.status.code != Internal || !saw_reset(packed.seen, 8) {
@@ -658,10 +805,22 @@ fn refusals_reset_the_stream_and_bad_metadata_opens_none(tasks: Tasks) -> Result
         return fail("reserved metadata", "not INVALID_ARGUMENT before the stream opened")
     }
     // Unary cardinality: OK trailers after no message, and after two.
-    expect("unary with no response",
+    expect(
+        "unary with no response",
         call(tasks, world, join(ok_head(), trailers("0"), none()), grpc.call_options(), Unary),
-        Internal, 0)?
-    expect("unary with two responses", call(tasks, world,
-        join(ok_head(), data(join(pong(), pong(), none()), false), trailers("0")),
-        grpc.call_options(), Unary), Internal, 0)
+        Internal,
+        0,
+    )?
+    expect(
+        "unary with two responses",
+        call(
+            tasks,
+            world,
+            join(ok_head(), data(join(pong(), pong(), none()), false), trailers("0")),
+            grpc.call_options(),
+            Unary,
+        ),
+        Internal,
+        0,
+    )
 }

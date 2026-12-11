@@ -1,3 +1,5 @@
+//! Bytes-level gRPC over HTTP/2 client and server built on hirsel.ai/h2.
+
 // The gRPC client (PROTOCOL-HTTP2, requests and the client's reading of responses): a
 // Channel is one HTTP/2 connection, a ClientStream one call on it. h2 owns the deadline
 // timer, RST_STREAM(CANCEL) at expiry or drop, and keepalive; this file builds no timer.
@@ -41,8 +43,14 @@ pub opaque type ClientStream {
 const USER_AGENT: String = "grpc-hirsel/1.0.0"
 
 /// Connects a channel. A connection that cannot be made is UNAVAILABLE.
-pub fn channel(n: Net, tasks: Tasks, clock: Clock, t: h2.conn.Target, cfg: ChannelConfig,
-    until: Until) -> Result[Channel, Status] waits {
+pub fn channel(
+    n: Net,
+    tasks: Tasks,
+    clock: Clock,
+    t: h2.conn.Target,
+    cfg: ChannelConfig,
+    until: Until,
+) -> Result[Channel, Status] waits {
     let made = if cfg.tls {
         h2.conn.connect(n, tasks, clock, t, clone(cfg.connection), until)
     } else {
@@ -54,8 +62,15 @@ pub fn channel(n: Net, tasks: Tasks, clock: Clock, t: h2.conn.Target, cfg: Chann
         string.from(cfg.authority)
     }
     match take made {
-        Ok((take connection, take client)) => Ok(Channel(connection: take connection,
-            client: take client, clock: clock, tls: cfg.tls, authority: take authority)),
+        Ok(
+            (take connection, take client),
+        ) => Ok(Channel(
+            connection: take connection,
+            client: take client,
+            clock: clock,
+            tls: cfg.tls,
+            authority: take authority,
+        )),
         Error(e) => Error(transport_status(e)),
     }
 }
@@ -202,8 +217,12 @@ fn push_field(mut f: h2.hpack.Fields, name: String, value: Bytes) {
 }
 
 /// The request head of a call (PROTOCOL-HTTP2 "Requests"), pseudo-fields first.
-fn request_head(ch: Channel, path: String, o: CallOptions, now_ns: u64) -> Result[h2.hpack.Fields,
-    Status] {
+fn request_head(
+    ch: Channel,
+    path: String,
+    o: CallOptions,
+    now_ns: u64,
+) -> Result[h2.hpack.Fields, Status] {
     let mut room: u64 = 256 + string.byte_len(path) + string.byte_len(ch.authority)
     for i in 0u64 .. list.len(o.metadata) {
         room += string.byte_len(o.metadata[i].0) + list.len(o.metadata[i].1) * 2 + 8
@@ -213,11 +232,15 @@ fn request_head(ch: Channel, path: String, o: CallOptions, now_ns: u64) -> Resul
         Error(_) => return Error(text(ResourceExhausted, "no room for the request head")),
     }
     push_field(mut f, ":method", b"POST")
-    push_field(mut f, ":scheme", if ch.tls {
-        b"https"
-    } else {
-        b"http"
-    })
+    push_field(
+        mut f,
+        ":scheme",
+        if ch.tls {
+            b"https"
+        } else {
+            b"http"
+        },
+    )
     push_field(mut f, ":path", string.as_bytes(path))
     push_field(mut f, ":authority", string.as_bytes(ch.authority))
     push_field(mut f, "content-type", b"application/grpc")
@@ -255,9 +278,19 @@ pub fn open(ch: Channel, path: String, o: CallOptions) -> Result[ClientStream, S
     }
     let head = request_head(ch, path, o, now_ns)?
     match h2.conn.open(ch.client, head, false, until) {
-        Ok(take stream) => Ok(ClientStream(stream: Some(take stream),
-            deframer: wire.deframer(o.message_max), data: list.new(), at: 0, ready: list.new(),
-            ready_at: 0, head_seen: false, headers: list.new(), ended: None)),
+        Ok(
+            take stream,
+        ) => Ok(ClientStream(
+            stream: Some(take stream),
+            deframer: wire.deframer(o.message_max),
+            data: list.new(),
+            at: 0,
+            ready: list.new(),
+            ready_at: 0,
+            head_seen: false,
+            headers: list.new(),
+            ended: None,
+        )),
         Error(e) => Error(transport_status(e)),
     }
 }
@@ -371,8 +404,10 @@ fn pull(mut s: ClientStream) -> Result[Option[Bytes], Status] waits {
                             Some(take md) => {
                                 s.headers = take md
                             },
-                            None => end_with(mut s,
-                                text(Internal, "malformed binary metadata in the response head")),
+                            None => end_with(
+                                mut s,
+                                text(Internal, "malformed binary metadata in the response head"),
+                            ),
                         },
                     }
                 } else {
@@ -454,8 +489,12 @@ pub fn close_and_recv(mut s: ClientStream) -> Result[Bytes, Status] waits {
 }
 
 /// Opens a call and sends its one request: the responses are read with recv.
-pub fn server_stream(ch: Channel, path: String, request: Bytes, o: CallOptions) -> Result[
-    ClientStream, Status] waits {
+pub fn server_stream(
+    ch: Channel,
+    path: String,
+    request: Bytes,
+    o: CallOptions,
+) -> Result[ClientStream, Status] waits {
     let mut s = open(ch, path, o)?
     if let Error(st) = send(mut s, request) {
         if st.code != Ok {
@@ -467,8 +506,12 @@ pub fn server_stream(ch: Channel, path: String, request: Bytes, o: CallOptions) 
 }
 
 /// One request, exactly one response.
-pub fn unary(ch: Channel, path: String, request: Bytes, o: CallOptions) -> Result[Bytes,
-    Status] waits {
+pub fn unary(
+    ch: Channel,
+    path: String,
+    request: Bytes,
+    o: CallOptions,
+) -> Result[Bytes, Status] waits {
     let mut s = open(ch, path, o)?
     if let Error(st) = send(mut s, request) {
         if st.code != Ok {

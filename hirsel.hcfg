@@ -1,9 +1,10 @@
 pkg_v1.Package(
     name: "hirsel.ai/grpc",
-    version: "1.0.2",
+    version: "1.0.3",
     min_hirsel: "0.5.0",
     description: Some(
         "gRPC over HTTP/2 for Hirsel: a bytes-level client and server on hirsel.ai/h2"),
+    topics: Some(["grpc", "rpc", "http2", "networking", "protocol"]),
     charge: ChargeV1,
     sources: [("grpc.hirsel", "grpc"), ("wire.hirsel", "wire"), ("client.hirsel", "grpc"), (
         "server.hirsel", "grpc")],

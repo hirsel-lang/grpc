@@ -1,3 +1,5 @@
+//! Sans-IO gRPC-over-HTTP/2 wire framing, timeouts, metadata, and status codes.
+
 // The gRPC-over-HTTP/2 wire rules that need no connection (PROTOCOL-HTTP2): message
 // framing, grpc-timeout, grpc-message percent-encoding, metadata, and the tables that turn
 // an HTTP status or an RST_STREAM code into a gRPC code. Everything here is pure.
@@ -81,8 +83,17 @@ pub fn put_message(message: Bytes, mut out: Bytes) {
 
 // ---------------------------------------------------------------------------------------
 // grpc-timeout: 1 to 8 ASCII digits and a unit, H M S m u n.
-const UNITS: Inline[(u8, u64), 6] = [(b'n', 1), (b'u', 1000), (b'm', 1000000), (b'S', 1000000000), (
-    b'M', 60000000000), (b'H', 3600000000000)]
+const UNITS: Inline[
+    (u8, u64),
+    6,
+] = [
+    (b'n', 1),
+    (b'u', 1000),
+    (b'm', 1000000),
+    (b'S', 1000000000),
+    (b'M', 60000000000),
+    (b'H', 3600000000000),
+]
 
 const TIMEOUT_VALUE_MAX: u64 = 99999999
 
@@ -100,14 +111,17 @@ pub fn encode_timeout(remaining_ns: u64) -> String {
         }
         if count <= TIMEOUT_VALUE_MAX || unit == b'H' {
             string.push_u64(mut s, std.order.min(count, TIMEOUT_VALUE_MAX))
-            string.push(mut s, match unit {
-                b'n' => "n",
-                b'u' => "u",
-                b'm' => "m",
-                b'S' => "S",
-                b'M' => "M",
-                _ => "H",
-            })
+            string.push(
+                mut s,
+                match unit {
+                    b'n' => "n",
+                    b'u' => "u",
+                    b'm' => "m",
+                    b'S' => "S",
+                    b'M' => "M",
+                    _ => "H",
+                },
+            )
             return take s
         }
     }
@@ -193,10 +207,11 @@ fn lossy(bad: Bytes) -> String {
                     string.push(mut s, text)
                 }
                 string.push_char(mut s, '\u{fffd}')
-                rest += e.valid_up_to + match e.error_len {
-                    Some(k) => int.widen(k),
-                    None => n,
-                }
+                rest += e.valid_up_to
+                    + match e.error_len {
+                        Some(k) => int.widen(k),
+                        None => n,
+                    }
             },
         }
     }
@@ -221,8 +236,10 @@ pub fn is_binary(key: Bytes) -> bool {
 
 /// Names the protocol owns: grpc-*, and the fields every call sets itself.
 pub fn is_reserved(key: Bytes) -> bool {
-    std.list.starts_with(key, b"grpc-") || key == b"content-type" || key == b"te" || key ==
-        b"user-agent"
+    std.list.starts_with(key, b"grpc-")
+        || key == b"content-type"
+        || key == b"te"
+        || key == b"user-agent"
 }
 
 /// Checks caller metadata: a key is one or more of 0-9 a-z _ . - and is not reserved; a
@@ -235,8 +252,11 @@ pub fn check_metadata(md: List[(String, Bytes)]) -> Result[(), MetadataError] {
             return Error(BadKey(i))
         }
         for c in key {
-            let ok = (c >= b'0' && c <= b'9') || (c >= b'a' && c <= b'z') || c == b'_' || c ==
-                b'.' || c == b'-'
+            let ok = (c >= b'0' && c <= b'9')
+                || (c >= b'a' && c <= b'z')
+                || c == b'_'
+                || c == b'.'
+                || c == b'-'
             if !ok {
                 return Error(BadKey(i))
             }

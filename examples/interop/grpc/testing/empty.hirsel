@@ -13,15 +13,24 @@ pub fn empty_size(_pb_m: Empty) -> u64 {
 
 pub fn empty_encode(_pb_m: Empty, mut _pb_out: Bytes) {}
 
-pub fn empty_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) -> Result[
-    Empty, proto.Error] {
+pub fn empty_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[Empty, proto.Error] {
     let mut _pb_result_message = empty()
     empty_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn empty_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: Empty) -> Result[(), proto.Error] {
+pub fn empty_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: Empty,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {

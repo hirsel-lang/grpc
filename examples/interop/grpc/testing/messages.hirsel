@@ -6,8 +6,9 @@ pub type LoadBalancerStatsResponseMetadataType: key =
     | INITIAL
     | TRAILING
 
-pub fn load_balancer_stats_response_metadata_type_from_number(_pb_code: i32) ->
-    LoadBalancerStatsResponseMetadataType {
+pub fn load_balancer_stats_response_metadata_type_from_number(
+    _pb_code: i32,
+) -> LoadBalancerStatsResponseMetadataType {
     match _pb_code {
         0 => UNKNOWN,
         1 => INITIAL,
@@ -17,7 +18,8 @@ pub fn load_balancer_stats_response_metadata_type_from_number(_pb_code: i32) ->
 }
 
 pub fn load_balancer_stats_response_metadata_type_number(
-    _pb_value: LoadBalancerStatsResponseMetadataType) -> i32 {
+    _pb_value: LoadBalancerStatsResponseMetadataType,
+) -> i32 {
     match _pb_value {
         UNKNOWN => 0,
         INITIAL => 1,
@@ -28,8 +30,9 @@ pub fn load_balancer_stats_response_metadata_type_number(
 
 pub type ClientConfigureRequestRpcType: key = Unrecognized(i32) | EMPTY_CALL | UNARY_CALL
 
-pub fn client_configure_request_rpc_type_from_number(_pb_code: i32) ->
-    ClientConfigureRequestRpcType {
+pub fn client_configure_request_rpc_type_from_number(
+    _pb_code: i32,
+) -> ClientConfigureRequestRpcType {
     match _pb_code {
         0 => EMPTY_CALL,
         1 => UNARY_CALL,
@@ -52,8 +55,9 @@ pub type HookRequestHookRequestCommand: key =
     | STOP
     | RETURN
 
-pub fn hook_request_hook_request_command_from_number(_pb_code: i32) ->
-    HookRequestHookRequestCommand {
+pub fn hook_request_hook_request_command_from_number(
+    _pb_code: i32,
+) -> HookRequestHookRequestCommand {
     match _pb_code {
         0 => UNSPECIFIED,
         1 => START,
@@ -118,9 +122,7 @@ pub type BoolValue {
 }
 
 pub fn bool_value() -> BoolValue {
-    BoolValue(
-        value: false,
-    )
+    BoolValue(value: false)
 }
 
 pub fn bool_value_size(_pb_m: BoolValue) -> u64 {
@@ -138,15 +140,24 @@ pub fn bool_value_encode(_pb_m: BoolValue, mut _pb_out: Bytes) {
     }
 }
 
-pub fn bool_value_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) ->
-    Result[BoolValue, proto.Error] {
+pub fn bool_value_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[BoolValue, proto.Error] {
     let mut _pb_result_message = bool_value()
     bool_value_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn bool_value_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: BoolValue) -> Result[(), proto.Error] {
+pub fn bool_value_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: BoolValue,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -167,10 +178,7 @@ pub type Payload {
 }
 
 pub fn payload() -> Payload {
-    Payload(
-        type_: payload_type_from_number(0),
-        body: b"",
-    )
+    Payload(type_: payload_type_from_number(0), body: b"")
 }
 
 pub fn payload_size(_pb_m: Payload) -> u64 {
@@ -194,23 +202,34 @@ pub fn payload_encode(_pb_m: Payload, mut _pb_out: Bytes) {
     }
 }
 
-pub fn payload_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) -> Result[
-    Payload, proto.Error] {
+pub fn payload_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[Payload, proto.Error] {
     let mut _pb_result_message = payload()
     payload_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn payload_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: Payload) -> Result[(), proto.Error] {
+pub fn payload_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: Payload,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
         let (_pb_tag, _pb_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_end)?
         match _pb_tag {
             1 if _pb_kind == Varint => {
-                _pb_m.type_ = payload_type_from_number(
-                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?)
+                _pb_m
+                    .type_ = payload_type_from_number(
+                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?,
+                )
             },
             2 if _pb_kind == Len => {
                 _pb_m.body = proto.read_bytes(_pb_b, mut _pb_cursor, _pb_end)?
@@ -227,10 +246,7 @@ pub type EchoStatus {
 }
 
 pub fn echo_status() -> EchoStatus {
-    EchoStatus(
-        code: 0i32,
-        message: "",
-    )
+    EchoStatus(code: 0i32, message: "")
 }
 
 pub fn echo_status_size(_pb_m: EchoStatus) -> u64 {
@@ -254,15 +270,24 @@ pub fn echo_status_encode(_pb_m: EchoStatus, mut _pb_out: Bytes) {
     }
 }
 
-pub fn echo_status_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) ->
-    Result[EchoStatus, proto.Error] {
+pub fn echo_status_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[EchoStatus, proto.Error] {
     let mut _pb_result_message = echo_status()
     echo_status_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn echo_status_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: EchoStatus) -> Result[(), proto.Error] {
+pub fn echo_status_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: EchoStatus,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -395,23 +420,34 @@ pub fn simple_request_encode(_pb_m: SimpleRequest, mut _pb_out: Bytes) {
     }
 }
 
-pub fn simple_request_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) ->
-    Result[SimpleRequest, proto.Error] {
+pub fn simple_request_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[SimpleRequest, proto.Error] {
     let mut _pb_result_message = simple_request()
     simple_request_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn simple_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: SimpleRequest) -> Result[(), proto.Error] {
+pub fn simple_request_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: SimpleRequest,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
         let (_pb_tag, _pb_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_end)?
         match _pb_tag {
             1 if _pb_kind == Varint => {
-                _pb_m.response_type = payload_type_from_number(
-                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?)
+                _pb_m
+                    .response_type = payload_type_from_number(
+                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?,
+                )
             },
             2 if _pb_kind == Varint => {
                 _pb_m.response_size = proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?
@@ -422,8 +458,10 @@ pub fn simple_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits:
                 if let Some(mut _pb_nested) = _pb_m.payload {
                     payload_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.payload = Some(
-                        payload_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .payload = Some(
+                        payload_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -439,8 +477,10 @@ pub fn simple_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits:
                 if let Some(mut _pb_nested) = _pb_m.response_compressed {
                     bool_value_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.response_compressed = Some(
-                        bool_value_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .response_compressed = Some(
+                        bool_value_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -450,8 +490,10 @@ pub fn simple_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits:
                 if let Some(mut _pb_nested) = _pb_m.response_status {
                     echo_status_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.response_status = Some(
-                        echo_status_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .response_status = Some(
+                        echo_status_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -461,8 +503,10 @@ pub fn simple_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits:
                 if let Some(mut _pb_nested) = _pb_m.expect_compressed {
                     bool_value_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.expect_compressed = Some(
-                        bool_value_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .expect_compressed = Some(
+                        bool_value_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -476,11 +520,18 @@ pub fn simple_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits:
                 let _pb_stop = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                 let _pb_child_limit = proto.descend(_pb_limits, _pb_cursor)?
                 if let Some(mut _pb_nested) = _pb_m.orca_per_query_report {
-                    test_orca_report_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit,
-                        mut _pb_nested)?
+                    test_orca_report_merge(
+                        _pb_b,
+                        _pb_cursor,
+                        _pb_stop,
+                        _pb_child_limit,
+                        mut _pb_nested,
+                    )?
                 } else {
-                    _pb_m.orca_per_query_report = Some(
-                        test_orca_report_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .orca_per_query_report = Some(
+                        test_orca_report_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -525,8 +576,8 @@ pub fn simple_response_size(_pb_m: SimpleResponse) -> u64 {
         _pb_total += proto.length_size(4, string.byte_len(_pb_m.server_id))
     }
     if grpclb_route_type_number(_pb_m.grpclb_route_type) != 0 {
-        _pb_total += proto.tag_size(5) + proto.int32_len(
-            grpclb_route_type_number(_pb_m.grpclb_route_type))
+        _pb_total += proto.tag_size(5)
+            + proto.int32_len(grpclb_route_type_number(_pb_m.grpclb_route_type))
     }
     if string.byte_len(_pb_m.hostname) != 0 {
         _pb_total += proto.length_size(6, string.byte_len(_pb_m.hostname))
@@ -557,15 +608,24 @@ pub fn simple_response_encode(_pb_m: SimpleResponse, mut _pb_out: Bytes) {
     }
 }
 
-pub fn simple_response_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) ->
-    Result[SimpleResponse, proto.Error] {
+pub fn simple_response_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[SimpleResponse, proto.Error] {
     let mut _pb_result_message = simple_response()
     simple_response_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn simple_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: SimpleResponse) -> Result[(), proto.Error] {
+pub fn simple_response_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: SimpleResponse,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -577,8 +637,10 @@ pub fn simple_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits
                 if let Some(mut _pb_nested) = _pb_m.payload {
                     payload_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.payload = Some(
-                        payload_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .payload = Some(
+                        payload_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -592,8 +654,10 @@ pub fn simple_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits
                 _pb_m.server_id = proto.read_string(_pb_b, mut _pb_cursor, _pb_end, 4)?
             },
             5 if _pb_kind == Varint => {
-                _pb_m.grpclb_route_type = grpclb_route_type_from_number(
-                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?)
+                _pb_m
+                    .grpclb_route_type = grpclb_route_type_from_number(
+                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?,
+                )
             },
             6 if _pb_kind == Len => {
                 _pb_m.hostname = proto.read_string(_pb_b, mut _pb_cursor, _pb_end, 6)?
@@ -610,10 +674,7 @@ pub type StreamingInputCallRequest {
 }
 
 pub fn streaming_input_call_request() -> StreamingInputCallRequest {
-    StreamingInputCallRequest(
-        payload: None,
-        expect_compressed: None,
-    )
+    StreamingInputCallRequest(payload: None, expect_compressed: None)
 }
 
 pub fn streaming_input_call_request_size(_pb_m: StreamingInputCallRequest) -> u64 {
@@ -638,15 +699,24 @@ pub fn streaming_input_call_request_encode(_pb_m: StreamingInputCallRequest, mut
     }
 }
 
-pub fn streaming_input_call_request_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[StreamingInputCallRequest, proto.Error] {
+pub fn streaming_input_call_request_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[StreamingInputCallRequest, proto.Error] {
     let mut _pb_result_message = streaming_input_call_request()
     streaming_input_call_request_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn streaming_input_call_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: StreamingInputCallRequest) -> Result[(), proto.Error] {
+pub fn streaming_input_call_request_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: StreamingInputCallRequest,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -658,8 +728,10 @@ pub fn streaming_input_call_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u6
                 if let Some(mut _pb_nested) = _pb_m.payload {
                     payload_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.payload = Some(
-                        payload_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .payload = Some(
+                        payload_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -669,8 +741,10 @@ pub fn streaming_input_call_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u6
                 if let Some(mut _pb_nested) = _pb_m.expect_compressed {
                     bool_value_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.expect_compressed = Some(
-                        bool_value_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .expect_compressed = Some(
+                        bool_value_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -685,9 +759,7 @@ pub type StreamingInputCallResponse {
 }
 
 pub fn streaming_input_call_response() -> StreamingInputCallResponse {
-    StreamingInputCallResponse(
-        aggregated_payload_size: 0i32,
-    )
+    StreamingInputCallResponse(aggregated_payload_size: 0i32)
 }
 
 pub fn streaming_input_call_response_size(_pb_m: StreamingInputCallResponse) -> u64 {
@@ -705,15 +777,24 @@ pub fn streaming_input_call_response_encode(_pb_m: StreamingInputCallResponse, m
     }
 }
 
-pub fn streaming_input_call_response_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[StreamingInputCallResponse, proto.Error] {
+pub fn streaming_input_call_response_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[StreamingInputCallResponse, proto.Error] {
     let mut _pb_result_message = streaming_input_call_response()
     streaming_input_call_response_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn streaming_input_call_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: StreamingInputCallResponse) -> Result[(), proto.Error] {
+pub fn streaming_input_call_response_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: StreamingInputCallResponse,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -780,15 +861,24 @@ pub fn response_parameters_encode(_pb_m: ResponseParameters, mut _pb_out: Bytes)
     }
 }
 
-pub fn response_parameters_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[ResponseParameters, proto.Error] {
+pub fn response_parameters_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[ResponseParameters, proto.Error] {
     let mut _pb_result_message = response_parameters()
     response_parameters_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn response_parameters_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: ResponseParameters) -> Result[(), proto.Error] {
+pub fn response_parameters_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: ResponseParameters,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -806,8 +896,10 @@ pub fn response_parameters_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_li
                 if let Some(mut _pb_nested) = _pb_m.compressed {
                     bool_value_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.compressed = Some(
-                        bool_value_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .compressed = Some(
+                        bool_value_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -817,8 +909,10 @@ pub fn response_parameters_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_li
                 if let Some(mut _pb_nested) = _pb_m.fill_peer_socket_address {
                     bool_value_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.fill_peer_socket_address = Some(
-                        bool_value_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .fill_peer_socket_address = Some(
+                        bool_value_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -889,29 +983,42 @@ pub fn streaming_output_call_request_encode(_pb_m: StreamingOutputCallRequest, m
     }
 }
 
-pub fn streaming_output_call_request_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[StreamingOutputCallRequest, proto.Error] {
+pub fn streaming_output_call_request_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[StreamingOutputCallRequest, proto.Error] {
     let mut _pb_result_message = streaming_output_call_request()
     streaming_output_call_request_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn streaming_output_call_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: StreamingOutputCallRequest) -> Result[(), proto.Error] {
+pub fn streaming_output_call_request_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: StreamingOutputCallRequest,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
         let (_pb_tag, _pb_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_end)?
         match _pb_tag {
             1 if _pb_kind == Varint => {
-                _pb_m.response_type = payload_type_from_number(
-                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?)
+                _pb_m
+                    .response_type = payload_type_from_number(
+                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?,
+                )
             },
             2 if _pb_kind == Len => {
                 let _pb_stop = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                 let _pb_child_limit = proto.descend(_pb_limits, _pb_cursor)?
-                list.push(mut _pb_m.response_parameters,
-                    response_parameters_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                list.push(
+                    mut _pb_m.response_parameters,
+                    response_parameters_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                )
                 _pb_cursor = _pb_stop
             },
             3 if _pb_kind == Len => {
@@ -920,8 +1027,10 @@ pub fn streaming_output_call_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u
                 if let Some(mut _pb_nested) = _pb_m.payload {
                     payload_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.payload = Some(
-                        payload_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .payload = Some(
+                        payload_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -931,8 +1040,10 @@ pub fn streaming_output_call_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u
                 if let Some(mut _pb_nested) = _pb_m.response_status {
                     echo_status_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.response_status = Some(
-                        echo_status_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .response_status = Some(
+                        echo_status_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -940,11 +1051,18 @@ pub fn streaming_output_call_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u
                 let _pb_stop = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                 let _pb_child_limit = proto.descend(_pb_limits, _pb_cursor)?
                 if let Some(mut _pb_nested) = _pb_m.orca_oob_report {
-                    test_orca_report_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit,
-                        mut _pb_nested)?
+                    test_orca_report_merge(
+                        _pb_b,
+                        _pb_cursor,
+                        _pb_stop,
+                        _pb_child_limit,
+                        mut _pb_nested,
+                    )?
                 } else {
-                    _pb_m.orca_oob_report = Some(
-                        test_orca_report_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .orca_oob_report = Some(
+                        test_orca_report_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -960,10 +1078,7 @@ pub type StreamingOutputCallResponse {
 }
 
 pub fn streaming_output_call_response() -> StreamingOutputCallResponse {
-    StreamingOutputCallResponse(
-        payload: None,
-        peer_socket_address: "",
-    )
+    StreamingOutputCallResponse(payload: None, peer_socket_address: "")
 }
 
 pub fn streaming_output_call_response_size(_pb_m: StreamingOutputCallResponse) -> u64 {
@@ -977,8 +1092,10 @@ pub fn streaming_output_call_response_size(_pb_m: StreamingOutputCallResponse) -
     _pb_total
 }
 
-pub fn streaming_output_call_response_encode(_pb_m: StreamingOutputCallResponse,
-    mut _pb_out: Bytes) {
+pub fn streaming_output_call_response_encode(
+    _pb_m: StreamingOutputCallResponse,
+    mut _pb_out: Bytes,
+) {
     if let Some(_pb_v) = _pb_m.payload {
         proto.put_length(mut _pb_out, 1, payload_size(_pb_v))
         payload_encode(_pb_v, mut _pb_out)
@@ -988,16 +1105,30 @@ pub fn streaming_output_call_response_encode(_pb_m: StreamingOutputCallResponse,
     }
 }
 
-pub fn streaming_output_call_response_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[StreamingOutputCallResponse, proto.Error] {
+pub fn streaming_output_call_response_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[StreamingOutputCallResponse, proto.Error] {
     let mut _pb_result_message = streaming_output_call_response()
-    streaming_output_call_response_merge(_pb_b, _pb_at, _pb_end, _pb_limits,
-        mut _pb_result_message)?
+    streaming_output_call_response_merge(
+        _pb_b,
+        _pb_at,
+        _pb_end,
+        _pb_limits,
+        mut _pb_result_message,
+    )?
     Ok(take _pb_result_message)
 }
 
-pub fn streaming_output_call_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: StreamingOutputCallResponse) -> Result[(), proto.Error] {
+pub fn streaming_output_call_response_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: StreamingOutputCallResponse,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1009,8 +1140,10 @@ pub fn streaming_output_call_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: 
                 if let Some(mut _pb_nested) = _pb_m.payload {
                     payload_merge(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_nested)?
                 } else {
-                    _pb_m.payload = Some(
-                        payload_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                    _pb_m
+                        .payload = Some(
+                        payload_decode(_pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?,
+                    )
                 }
                 _pb_cursor = _pb_stop
             },
@@ -1028,9 +1161,7 @@ pub type ReconnectParams {
 }
 
 pub fn reconnect_params() -> ReconnectParams {
-    ReconnectParams(
-        max_reconnect_backoff_ms: 0i32,
-    )
+    ReconnectParams(max_reconnect_backoff_ms: 0i32)
 }
 
 pub fn reconnect_params_size(_pb_m: ReconnectParams) -> u64 {
@@ -1048,15 +1179,24 @@ pub fn reconnect_params_encode(_pb_m: ReconnectParams, mut _pb_out: Bytes) {
     }
 }
 
-pub fn reconnect_params_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) ->
-    Result[ReconnectParams, proto.Error] {
+pub fn reconnect_params_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[ReconnectParams, proto.Error] {
     let mut _pb_result_message = reconnect_params()
     reconnect_params_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn reconnect_params_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: ReconnectParams) -> Result[(), proto.Error] {
+pub fn reconnect_params_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: ReconnectParams,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1077,10 +1217,7 @@ pub type ReconnectInfo {
 }
 
 pub fn reconnect_info() -> ReconnectInfo {
-    ReconnectInfo(
-        passed: false,
-        backoff_ms: list.new(),
-    )
+    ReconnectInfo(passed: false, backoff_ms: list.new())
 }
 
 pub fn reconnect_info_size(_pb_m: ReconnectInfo) -> u64 {
@@ -1115,15 +1252,24 @@ pub fn reconnect_info_encode(_pb_m: ReconnectInfo, mut _pb_out: Bytes) {
     }
 }
 
-pub fn reconnect_info_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) ->
-    Result[ReconnectInfo, proto.Error] {
+pub fn reconnect_info_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[ReconnectInfo, proto.Error] {
     let mut _pb_result_message = reconnect_info()
     reconnect_info_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn reconnect_info_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: ReconnectInfo) -> Result[(), proto.Error] {
+pub fn reconnect_info_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: ReconnectInfo,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1136,12 +1282,16 @@ pub fn reconnect_info_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits:
                 if _pb_kind == Len {
                     let _pb_packed_end = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                     while _pb_cursor < _pb_packed_end {
-                        list.push(mut _pb_m.backoff_ms,
-                            proto.read_int32(_pb_b, mut _pb_cursor, _pb_packed_end)?)
+                        list.push(
+                            mut _pb_m.backoff_ms,
+                            proto.read_int32(_pb_b, mut _pb_cursor, _pb_packed_end)?,
+                        )
                     }
                 } else {
-                    list.push(mut _pb_m.backoff_ms,
-                        proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?)
+                    list.push(
+                        mut _pb_m.backoff_ms,
+                        proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?,
+                    )
                 }
             },
             _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_end, _pb_kind)?,
@@ -1157,11 +1307,7 @@ pub type LoadBalancerStatsRequest {
 }
 
 pub fn load_balancer_stats_request() -> LoadBalancerStatsRequest {
-    LoadBalancerStatsRequest(
-        num_rpcs: 0i32,
-        timeout_sec: 0i32,
-        metadata_keys: list.new(),
-    )
+    LoadBalancerStatsRequest(num_rpcs: 0i32, timeout_sec: 0i32, metadata_keys: list.new())
 }
 
 pub fn load_balancer_stats_request_size(_pb_m: LoadBalancerStatsRequest) -> u64 {
@@ -1192,15 +1338,24 @@ pub fn load_balancer_stats_request_encode(_pb_m: LoadBalancerStatsRequest, mut _
     }
 }
 
-pub fn load_balancer_stats_request_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[LoadBalancerStatsRequest, proto.Error] {
+pub fn load_balancer_stats_request_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[LoadBalancerStatsRequest, proto.Error] {
     let mut _pb_result_message = load_balancer_stats_request()
     load_balancer_stats_request_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn load_balancer_stats_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: LoadBalancerStatsRequest) -> Result[(), proto.Error] {
+pub fn load_balancer_stats_request_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: LoadBalancerStatsRequest,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1213,8 +1368,10 @@ pub fn load_balancer_stats_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64
                 _pb_m.timeout_sec = proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?
             },
             3 if _pb_kind == Len => {
-                list.push(mut _pb_m.metadata_keys,
-                    proto.read_string(_pb_b, mut _pb_cursor, _pb_end, 3)?)
+                list.push(
+                    mut _pb_m.metadata_keys,
+                    proto.read_string(_pb_b, mut _pb_cursor, _pb_end, 3)?,
+                )
             },
             _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_end, _pb_kind)?,
         }
@@ -1241,22 +1398,27 @@ pub fn load_balancer_stats_response() -> LoadBalancerStatsResponse {
 pub fn load_balancer_stats_response_size(_pb_m: LoadBalancerStatsResponse) -> u64 {
     let mut _pb_total: u64 = 0
     for _pb_entry_value in _pb_m.rpcs_by_peer {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            proto.int32_len(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         _pb_total += proto.length_size(1, _pb_entry_len)
     }
     if _pb_m.num_failures != 0 {
         _pb_total += proto.tag_size(2) + proto.int32_len(_pb_m.num_failures)
     }
     for _pb_entry_value in _pb_m.rpcs_by_method {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) +
-            proto.length_size(1, load_balancer_stats_response_rpcs_by_peer_size(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + proto.length_size(
+                1,
+                load_balancer_stats_response_rpcs_by_peer_size(_pb_entry_value.1),
+            )
         _pb_total += proto.length_size(3, _pb_entry_len)
     }
     for _pb_entry_value in _pb_m.metadatas_by_peer {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) +
-            proto.length_size(1,
-            load_balancer_stats_response_metadata_by_peer_size(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + proto.length_size(
+                1,
+                load_balancer_stats_response_metadata_by_peer_size(_pb_entry_value.1),
+            )
         _pb_total += proto.length_size(4, _pb_entry_len)
     }
     _pb_total
@@ -1264,8 +1426,8 @@ pub fn load_balancer_stats_response_size(_pb_m: LoadBalancerStatsResponse) -> u6
 
 pub fn load_balancer_stats_response_encode(_pb_m: LoadBalancerStatsResponse, mut _pb_out: Bytes) {
     for _pb_entry_value in _pb_m.rpcs_by_peer {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            proto.int32_len(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         proto.put_length(mut _pb_out, 1, _pb_entry_len)
         proto.write_string(mut _pb_out, 1, _pb_entry_value.0)
         proto.wire.put_tag(mut _pb_out, 2, Varint)
@@ -1276,35 +1438,55 @@ pub fn load_balancer_stats_response_encode(_pb_m: LoadBalancerStatsResponse, mut
         proto.put_int32(mut _pb_out, _pb_m.num_failures)
     }
     for _pb_entry_value in _pb_m.rpcs_by_method {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) +
-            proto.length_size(1, load_balancer_stats_response_rpcs_by_peer_size(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + proto.length_size(
+                1,
+                load_balancer_stats_response_rpcs_by_peer_size(_pb_entry_value.1),
+            )
         proto.put_length(mut _pb_out, 3, _pb_entry_len)
         proto.write_string(mut _pb_out, 1, _pb_entry_value.0)
-        proto.put_length(mut _pb_out, 2,
-            load_balancer_stats_response_rpcs_by_peer_size(_pb_entry_value.1))
+        proto.put_length(
+            mut _pb_out,
+            2,
+            load_balancer_stats_response_rpcs_by_peer_size(_pb_entry_value.1),
+        )
         load_balancer_stats_response_rpcs_by_peer_encode(_pb_entry_value.1, mut _pb_out)
     }
     for _pb_entry_value in _pb_m.metadatas_by_peer {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) +
-            proto.length_size(1,
-            load_balancer_stats_response_metadata_by_peer_size(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + proto.length_size(
+                1,
+                load_balancer_stats_response_metadata_by_peer_size(_pb_entry_value.1),
+            )
         proto.put_length(mut _pb_out, 4, _pb_entry_len)
         proto.write_string(mut _pb_out, 1, _pb_entry_value.0)
-        proto.put_length(mut _pb_out, 2,
-            load_balancer_stats_response_metadata_by_peer_size(_pb_entry_value.1))
+        proto.put_length(
+            mut _pb_out,
+            2,
+            load_balancer_stats_response_metadata_by_peer_size(_pb_entry_value.1),
+        )
         load_balancer_stats_response_metadata_by_peer_encode(_pb_entry_value.1, mut _pb_out)
     }
 }
 
-pub fn load_balancer_stats_response_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[LoadBalancerStatsResponse, proto.Error] {
+pub fn load_balancer_stats_response_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[LoadBalancerStatsResponse, proto.Error] {
     let mut _pb_result_message = load_balancer_stats_response()
     load_balancer_stats_response_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn load_balancer_stats_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: LoadBalancerStatsResponse) -> Result[(), proto.Error] {
+pub fn load_balancer_stats_response_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: LoadBalancerStatsResponse,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1316,16 +1498,25 @@ pub fn load_balancer_stats_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u6
                 let mut _pb_entry_key: String = ""
                 let mut _pb_entry_value: i32 = 0i32
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Len => {
-                            _pb_entry_key = proto.read_string(_pb_b, mut _pb_cursor, _pb_entry_end,
-                                1)?
+                            _pb_entry_key = proto.read_string(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                                1,
+                            )?
                         },
                         2 if _pb_entry_kind == Varint => {
-                            _pb_entry_value = proto.read_int32(_pb_b, mut _pb_cursor,
-                                _pb_entry_end)?
+                            _pb_entry_value = proto.read_int32(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                            )?
                         },
                         _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_entry_end, _pb_entry_kind)?,
                     }
@@ -1339,23 +1530,36 @@ pub fn load_balancer_stats_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u6
                 let _pb_entry_end = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                 let _pb_entry_limit = proto.descend(_pb_limits, _pb_cursor)?
                 let mut _pb_entry_key: String = ""
-                let mut _pb_entry_value: LoadBalancerStatsResponseRpcsByPeer =
-                    load_balancer_stats_response_rpcs_by_peer()
+                let mut _pb_entry_value: LoadBalancerStatsResponseRpcsByPeer = load_balancer_stats_response_rpcs_by_peer()
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Len => {
-                            _pb_entry_key = proto.read_string(_pb_b, mut _pb_cursor, _pb_entry_end,
-                                1)?
+                            _pb_entry_key = proto.read_string(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                                1,
+                            )?
                         },
                         2 if _pb_entry_kind == Len => {
                             {
-                                let _pb_stop = proto.wire.length_end(_pb_b, mut _pb_cursor,
-                                    _pb_entry_end)?
+                                let _pb_stop = proto.wire.length_end(
+                                    _pb_b,
+                                    mut _pb_cursor,
+                                    _pb_entry_end,
+                                )?
                                 let _pb_child_limit = proto.descend(_pb_entry_limit, _pb_cursor)?
-                                load_balancer_stats_response_rpcs_by_peer_merge(_pb_b, _pb_cursor,
-                                    _pb_stop, _pb_child_limit, mut _pb_entry_value)?
+                                load_balancer_stats_response_rpcs_by_peer_merge(
+                                    _pb_b,
+                                    _pb_cursor,
+                                    _pb_stop,
+                                    _pb_child_limit,
+                                    mut _pb_entry_value,
+                                )?
                                 _pb_cursor = _pb_stop
                             }
                         },
@@ -1368,23 +1572,36 @@ pub fn load_balancer_stats_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u6
                 let _pb_entry_end = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                 let _pb_entry_limit = proto.descend(_pb_limits, _pb_cursor)?
                 let mut _pb_entry_key: String = ""
-                let mut _pb_entry_value: LoadBalancerStatsResponseMetadataByPeer =
-                    load_balancer_stats_response_metadata_by_peer()
+                let mut _pb_entry_value: LoadBalancerStatsResponseMetadataByPeer = load_balancer_stats_response_metadata_by_peer()
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Len => {
-                            _pb_entry_key = proto.read_string(_pb_b, mut _pb_cursor, _pb_entry_end,
-                                1)?
+                            _pb_entry_key = proto.read_string(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                                1,
+                            )?
                         },
                         2 if _pb_entry_kind == Len => {
                             {
-                                let _pb_stop = proto.wire.length_end(_pb_b, mut _pb_cursor,
-                                    _pb_entry_end)?
+                                let _pb_stop = proto.wire.length_end(
+                                    _pb_b,
+                                    mut _pb_cursor,
+                                    _pb_entry_end,
+                                )?
                                 let _pb_child_limit = proto.descend(_pb_entry_limit, _pb_cursor)?
-                                load_balancer_stats_response_metadata_by_peer_merge(_pb_b,
-                                    _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_entry_value)?
+                                load_balancer_stats_response_metadata_by_peer_merge(
+                                    _pb_b,
+                                    _pb_cursor,
+                                    _pb_stop,
+                                    _pb_child_limit,
+                                    mut _pb_entry_value,
+                                )?
                                 _pb_cursor = _pb_stop
                             }
                         },
@@ -1414,7 +1631,8 @@ pub fn load_balancer_stats_response_metadata_entry() -> LoadBalancerStatsRespons
 }
 
 pub fn load_balancer_stats_response_metadata_entry_size(
-    _pb_m: LoadBalancerStatsResponseMetadataEntry) -> u64 {
+    _pb_m: LoadBalancerStatsResponseMetadataEntry,
+) -> u64 {
     let mut _pb_total: u64 = 0
     if string.byte_len(_pb_m.key) != 0 {
         _pb_total += proto.length_size(1, string.byte_len(_pb_m.key))
@@ -1423,14 +1641,16 @@ pub fn load_balancer_stats_response_metadata_entry_size(
         _pb_total += proto.length_size(2, string.byte_len(_pb_m.value))
     }
     if load_balancer_stats_response_metadata_type_number(_pb_m.type_) != 0 {
-        _pb_total += proto.tag_size(3) + proto.int32_len(
-            load_balancer_stats_response_metadata_type_number(_pb_m.type_))
+        _pb_total += proto.tag_size(3)
+            + proto.int32_len(load_balancer_stats_response_metadata_type_number(_pb_m.type_))
     }
     _pb_total
 }
 
 pub fn load_balancer_stats_response_metadata_entry_encode(
-    _pb_m: LoadBalancerStatsResponseMetadataEntry, mut _pb_out: Bytes) {
+    _pb_m: LoadBalancerStatsResponseMetadataEntry,
+    mut _pb_out: Bytes,
+) {
     if string.byte_len(_pb_m.key) != 0 {
         proto.write_string(mut _pb_out, 1, _pb_m.key)
     }
@@ -1443,17 +1663,30 @@ pub fn load_balancer_stats_response_metadata_entry_encode(
     }
 }
 
-pub fn load_balancer_stats_response_metadata_entry_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[LoadBalancerStatsResponseMetadataEntry, proto.Error] {
+pub fn load_balancer_stats_response_metadata_entry_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[LoadBalancerStatsResponseMetadataEntry, proto.Error] {
     let mut _pb_result_message = load_balancer_stats_response_metadata_entry()
-    load_balancer_stats_response_metadata_entry_merge(_pb_b, _pb_at, _pb_end, _pb_limits,
-        mut _pb_result_message)?
+    load_balancer_stats_response_metadata_entry_merge(
+        _pb_b,
+        _pb_at,
+        _pb_end,
+        _pb_limits,
+        mut _pb_result_message,
+    )?
     Ok(take _pb_result_message)
 }
 
-pub fn load_balancer_stats_response_metadata_entry_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: LoadBalancerStatsResponseMetadataEntry) -> Result[(),
-    proto.Error] {
+pub fn load_balancer_stats_response_metadata_entry_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: LoadBalancerStatsResponseMetadataEntry,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1466,8 +1699,10 @@ pub fn load_balancer_stats_response_metadata_entry_merge(_pb_b: Bytes, _pb_at: u
                 _pb_m.value = proto.read_string(_pb_b, mut _pb_cursor, _pb_end, 2)?
             },
             3 if _pb_kind == Varint => {
-                _pb_m.type_ = load_balancer_stats_response_metadata_type_from_number(
-                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?)
+                _pb_m
+                    .type_ = load_balancer_stats_response_metadata_type_from_number(
+                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?,
+                )
             },
             _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_end, _pb_kind)?,
         }
@@ -1480,13 +1715,12 @@ pub type LoadBalancerStatsResponseRpcMetadata {
 }
 
 pub fn load_balancer_stats_response_rpc_metadata() -> LoadBalancerStatsResponseRpcMetadata {
-    LoadBalancerStatsResponseRpcMetadata(
-        metadata: list.new(),
-    )
+    LoadBalancerStatsResponseRpcMetadata(metadata: list.new())
 }
 
 pub fn load_balancer_stats_response_rpc_metadata_size(
-    _pb_m: LoadBalancerStatsResponseRpcMetadata) -> u64 {
+    _pb_m: LoadBalancerStatsResponseRpcMetadata,
+) -> u64 {
     let mut _pb_total: u64 = 0
     for _pb_v in _pb_m.metadata {
         _pb_total += proto.length_size(1, load_balancer_stats_response_metadata_entry_size(_pb_v))
@@ -1494,25 +1728,40 @@ pub fn load_balancer_stats_response_rpc_metadata_size(
     _pb_total
 }
 
-pub fn load_balancer_stats_response_rpc_metadata_encode(_pb_m: LoadBalancerStatsResponseRpcMetadata,
-    mut _pb_out: Bytes) {
+pub fn load_balancer_stats_response_rpc_metadata_encode(
+    _pb_m: LoadBalancerStatsResponseRpcMetadata,
+    mut _pb_out: Bytes,
+) {
     for _pb_v in _pb_m.metadata {
         proto.put_length(mut _pb_out, 1, load_balancer_stats_response_metadata_entry_size(_pb_v))
         load_balancer_stats_response_metadata_entry_encode(_pb_v, mut _pb_out)
     }
 }
 
-pub fn load_balancer_stats_response_rpc_metadata_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[LoadBalancerStatsResponseRpcMetadata, proto.Error] {
+pub fn load_balancer_stats_response_rpc_metadata_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[LoadBalancerStatsResponseRpcMetadata, proto.Error] {
     let mut _pb_result_message = load_balancer_stats_response_rpc_metadata()
-    load_balancer_stats_response_rpc_metadata_merge(_pb_b, _pb_at, _pb_end, _pb_limits,
-        mut _pb_result_message)?
+    load_balancer_stats_response_rpc_metadata_merge(
+        _pb_b,
+        _pb_at,
+        _pb_end,
+        _pb_limits,
+        mut _pb_result_message,
+    )?
     Ok(take _pb_result_message)
 }
 
-pub fn load_balancer_stats_response_rpc_metadata_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: LoadBalancerStatsResponseRpcMetadata) -> Result[(),
-    proto.Error] {
+pub fn load_balancer_stats_response_rpc_metadata_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: LoadBalancerStatsResponseRpcMetadata,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1521,8 +1770,15 @@ pub fn load_balancer_stats_response_rpc_metadata_merge(_pb_b: Bytes, _pb_at: u64
             1 if _pb_kind == Len => {
                 let _pb_stop = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                 let _pb_child_limit = proto.descend(_pb_limits, _pb_cursor)?
-                list.push(mut _pb_m.metadata, load_balancer_stats_response_metadata_entry_decode(
-                    _pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                list.push(
+                    mut _pb_m.metadata,
+                    load_balancer_stats_response_metadata_entry_decode(
+                        _pb_b,
+                        _pb_cursor,
+                        _pb_stop,
+                        _pb_child_limit,
+                    )?,
+                )
                 _pb_cursor = _pb_stop
             },
             _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_end, _pb_kind)?,
@@ -1536,13 +1792,12 @@ pub type LoadBalancerStatsResponseMetadataByPeer {
 }
 
 pub fn load_balancer_stats_response_metadata_by_peer() -> LoadBalancerStatsResponseMetadataByPeer {
-    LoadBalancerStatsResponseMetadataByPeer(
-        rpc_metadata: list.new(),
-    )
+    LoadBalancerStatsResponseMetadataByPeer(rpc_metadata: list.new())
 }
 
 pub fn load_balancer_stats_response_metadata_by_peer_size(
-    _pb_m: LoadBalancerStatsResponseMetadataByPeer) -> u64 {
+    _pb_m: LoadBalancerStatsResponseMetadataByPeer,
+) -> u64 {
     let mut _pb_total: u64 = 0
     for _pb_v in _pb_m.rpc_metadata {
         _pb_total += proto.length_size(1, load_balancer_stats_response_rpc_metadata_size(_pb_v))
@@ -1551,24 +1806,39 @@ pub fn load_balancer_stats_response_metadata_by_peer_size(
 }
 
 pub fn load_balancer_stats_response_metadata_by_peer_encode(
-    _pb_m: LoadBalancerStatsResponseMetadataByPeer, mut _pb_out: Bytes) {
+    _pb_m: LoadBalancerStatsResponseMetadataByPeer,
+    mut _pb_out: Bytes,
+) {
     for _pb_v in _pb_m.rpc_metadata {
         proto.put_length(mut _pb_out, 1, load_balancer_stats_response_rpc_metadata_size(_pb_v))
         load_balancer_stats_response_rpc_metadata_encode(_pb_v, mut _pb_out)
     }
 }
 
-pub fn load_balancer_stats_response_metadata_by_peer_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[LoadBalancerStatsResponseMetadataByPeer, proto.Error] {
+pub fn load_balancer_stats_response_metadata_by_peer_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[LoadBalancerStatsResponseMetadataByPeer, proto.Error] {
     let mut _pb_result_message = load_balancer_stats_response_metadata_by_peer()
-    load_balancer_stats_response_metadata_by_peer_merge(_pb_b, _pb_at, _pb_end, _pb_limits,
-        mut _pb_result_message)?
+    load_balancer_stats_response_metadata_by_peer_merge(
+        _pb_b,
+        _pb_at,
+        _pb_end,
+        _pb_limits,
+        mut _pb_result_message,
+    )?
     Ok(take _pb_result_message)
 }
 
-pub fn load_balancer_stats_response_metadata_by_peer_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: LoadBalancerStatsResponseMetadataByPeer) -> Result[(),
-    proto.Error] {
+pub fn load_balancer_stats_response_metadata_by_peer_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: LoadBalancerStatsResponseMetadataByPeer,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1577,8 +1847,15 @@ pub fn load_balancer_stats_response_metadata_by_peer_merge(_pb_b: Bytes, _pb_at:
             1 if _pb_kind == Len => {
                 let _pb_stop = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                 let _pb_child_limit = proto.descend(_pb_limits, _pb_cursor)?
-                list.push(mut _pb_m.rpc_metadata, load_balancer_stats_response_rpc_metadata_decode(
-                    _pb_b, _pb_cursor, _pb_stop, _pb_child_limit)?)
+                list.push(
+                    mut _pb_m.rpc_metadata,
+                    load_balancer_stats_response_rpc_metadata_decode(
+                        _pb_b,
+                        _pb_cursor,
+                        _pb_stop,
+                        _pb_child_limit,
+                    )?,
+                )
                 _pb_cursor = _pb_stop
             },
             _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_end, _pb_kind)?,
@@ -1592,27 +1869,28 @@ pub type LoadBalancerStatsResponseRpcsByPeer {
 }
 
 pub fn load_balancer_stats_response_rpcs_by_peer() -> LoadBalancerStatsResponseRpcsByPeer {
-    LoadBalancerStatsResponseRpcsByPeer(
-        rpcs_by_peer: list.new(),
-    )
+    LoadBalancerStatsResponseRpcsByPeer(rpcs_by_peer: list.new())
 }
 
-pub fn load_balancer_stats_response_rpcs_by_peer_size(_pb_m: LoadBalancerStatsResponseRpcsByPeer) ->
-    u64 {
+pub fn load_balancer_stats_response_rpcs_by_peer_size(
+    _pb_m: LoadBalancerStatsResponseRpcsByPeer,
+) -> u64 {
     let mut _pb_total: u64 = 0
     for _pb_entry_value in _pb_m.rpcs_by_peer {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            proto.int32_len(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         _pb_total += proto.length_size(1, _pb_entry_len)
     }
     _pb_total
 }
 
-pub fn load_balancer_stats_response_rpcs_by_peer_encode(_pb_m: LoadBalancerStatsResponseRpcsByPeer,
-    mut _pb_out: Bytes) {
+pub fn load_balancer_stats_response_rpcs_by_peer_encode(
+    _pb_m: LoadBalancerStatsResponseRpcsByPeer,
+    mut _pb_out: Bytes,
+) {
     for _pb_entry_value in _pb_m.rpcs_by_peer {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            proto.int32_len(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         proto.put_length(mut _pb_out, 1, _pb_entry_len)
         proto.write_string(mut _pb_out, 1, _pb_entry_value.0)
         proto.wire.put_tag(mut _pb_out, 2, Varint)
@@ -1620,17 +1898,30 @@ pub fn load_balancer_stats_response_rpcs_by_peer_encode(_pb_m: LoadBalancerStats
     }
 }
 
-pub fn load_balancer_stats_response_rpcs_by_peer_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[LoadBalancerStatsResponseRpcsByPeer, proto.Error] {
+pub fn load_balancer_stats_response_rpcs_by_peer_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[LoadBalancerStatsResponseRpcsByPeer, proto.Error] {
     let mut _pb_result_message = load_balancer_stats_response_rpcs_by_peer()
-    load_balancer_stats_response_rpcs_by_peer_merge(_pb_b, _pb_at, _pb_end, _pb_limits,
-        mut _pb_result_message)?
+    load_balancer_stats_response_rpcs_by_peer_merge(
+        _pb_b,
+        _pb_at,
+        _pb_end,
+        _pb_limits,
+        mut _pb_result_message,
+    )?
     Ok(take _pb_result_message)
 }
 
-pub fn load_balancer_stats_response_rpcs_by_peer_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: LoadBalancerStatsResponseRpcsByPeer) -> Result[(),
-    proto.Error] {
+pub fn load_balancer_stats_response_rpcs_by_peer_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: LoadBalancerStatsResponseRpcsByPeer,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1642,16 +1933,25 @@ pub fn load_balancer_stats_response_rpcs_by_peer_merge(_pb_b: Bytes, _pb_at: u64
                 let mut _pb_entry_key: String = ""
                 let mut _pb_entry_value: i32 = 0i32
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Len => {
-                            _pb_entry_key = proto.read_string(_pb_b, mut _pb_cursor, _pb_entry_end,
-                                1)?
+                            _pb_entry_key = proto.read_string(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                                1,
+                            )?
                         },
                         2 if _pb_entry_kind == Varint => {
-                            _pb_entry_value = proto.read_int32(_pb_b, mut _pb_cursor,
-                                _pb_entry_end)?
+                            _pb_entry_value = proto.read_int32(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                            )?
                         },
                         _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_entry_end, _pb_entry_kind)?,
                     }
@@ -1670,26 +1970,42 @@ pub fn load_balancer_accumulated_stats_request() -> LoadBalancerAccumulatedStats
     LoadBalancerAccumulatedStatsRequest()
 }
 
-pub fn load_balancer_accumulated_stats_request_size(_pb_m: LoadBalancerAccumulatedStatsRequest) ->
-    u64 {
+pub fn load_balancer_accumulated_stats_request_size(
+    _pb_m: LoadBalancerAccumulatedStatsRequest,
+) -> u64 {
     let mut _pb_total: u64 = 0
     _pb_total
 }
 
-pub fn load_balancer_accumulated_stats_request_encode(_pb_m: LoadBalancerAccumulatedStatsRequest,
-    mut _pb_out: Bytes) {}
+pub fn load_balancer_accumulated_stats_request_encode(
+    _pb_m: LoadBalancerAccumulatedStatsRequest,
+    mut _pb_out: Bytes,
+) {}
 
-pub fn load_balancer_accumulated_stats_request_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[LoadBalancerAccumulatedStatsRequest, proto.Error] {
+pub fn load_balancer_accumulated_stats_request_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[LoadBalancerAccumulatedStatsRequest, proto.Error] {
     let mut _pb_result_message = load_balancer_accumulated_stats_request()
-    load_balancer_accumulated_stats_request_merge(_pb_b, _pb_at, _pb_end, _pb_limits,
-        mut _pb_result_message)?
+    load_balancer_accumulated_stats_request_merge(
+        _pb_b,
+        _pb_at,
+        _pb_end,
+        _pb_limits,
+        mut _pb_result_message,
+    )?
     Ok(take _pb_result_message)
 }
 
-pub fn load_balancer_accumulated_stats_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: LoadBalancerAccumulatedStatsRequest) -> Result[(),
-    proto.Error] {
+pub fn load_balancer_accumulated_stats_request_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: LoadBalancerAccumulatedStatsRequest,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1717,82 +2033,105 @@ pub fn load_balancer_accumulated_stats_response() -> LoadBalancerAccumulatedStat
     )
 }
 
-pub fn load_balancer_accumulated_stats_response_size(_pb_m: LoadBalancerAccumulatedStatsResponse) ->
-    u64 {
+pub fn load_balancer_accumulated_stats_response_size(
+    _pb_m: LoadBalancerAccumulatedStatsResponse,
+) -> u64 {
     let mut _pb_total: u64 = 0
     for _pb_entry_value in _pb_m.num_rpcs_started_by_method {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            proto.int32_len(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         _pb_total += proto.length_size(1, _pb_entry_len)
     }
     for _pb_entry_value in _pb_m.num_rpcs_succeeded_by_method {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            proto.int32_len(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         _pb_total += proto.length_size(2, _pb_entry_len)
     }
     for _pb_entry_value in _pb_m.num_rpcs_failed_by_method {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            proto.int32_len(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         _pb_total += proto.length_size(3, _pb_entry_len)
     }
     for _pb_entry_value in _pb_m.stats_per_method {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) +
-            proto.length_size(1,
-            load_balancer_accumulated_stats_response_method_stats_size(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + proto.length_size(
+                1,
+                load_balancer_accumulated_stats_response_method_stats_size(_pb_entry_value.1),
+            )
         _pb_total += proto.length_size(4, _pb_entry_len)
     }
     _pb_total
 }
 
-pub fn load_balancer_accumulated_stats_response_encode(_pb_m: LoadBalancerAccumulatedStatsResponse,
-    mut _pb_out: Bytes) {
+pub fn load_balancer_accumulated_stats_response_encode(
+    _pb_m: LoadBalancerAccumulatedStatsResponse,
+    mut _pb_out: Bytes,
+) {
     for _pb_entry_value in _pb_m.num_rpcs_started_by_method {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            proto.int32_len(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         proto.put_length(mut _pb_out, 1, _pb_entry_len)
         proto.write_string(mut _pb_out, 1, _pb_entry_value.0)
         proto.wire.put_tag(mut _pb_out, 2, Varint)
         proto.put_int32(mut _pb_out, _pb_entry_value.1)
     }
     for _pb_entry_value in _pb_m.num_rpcs_succeeded_by_method {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            proto.int32_len(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         proto.put_length(mut _pb_out, 2, _pb_entry_len)
         proto.write_string(mut _pb_out, 1, _pb_entry_value.0)
         proto.wire.put_tag(mut _pb_out, 2, Varint)
         proto.put_int32(mut _pb_out, _pb_entry_value.1)
     }
     for _pb_entry_value in _pb_m.num_rpcs_failed_by_method {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            proto.int32_len(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         proto.put_length(mut _pb_out, 3, _pb_entry_len)
         proto.write_string(mut _pb_out, 1, _pb_entry_value.0)
         proto.wire.put_tag(mut _pb_out, 2, Varint)
         proto.put_int32(mut _pb_out, _pb_entry_value.1)
     }
     for _pb_entry_value in _pb_m.stats_per_method {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) +
-            proto.length_size(1,
-            load_balancer_accumulated_stats_response_method_stats_size(_pb_entry_value.1))
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + proto.length_size(
+                1,
+                load_balancer_accumulated_stats_response_method_stats_size(_pb_entry_value.1),
+            )
         proto.put_length(mut _pb_out, 4, _pb_entry_len)
         proto.write_string(mut _pb_out, 1, _pb_entry_value.0)
-        proto.put_length(mut _pb_out, 2,
-            load_balancer_accumulated_stats_response_method_stats_size(_pb_entry_value.1))
+        proto.put_length(
+            mut _pb_out,
+            2,
+            load_balancer_accumulated_stats_response_method_stats_size(_pb_entry_value.1),
+        )
         load_balancer_accumulated_stats_response_method_stats_encode(_pb_entry_value.1, mut _pb_out)
     }
 }
 
-pub fn load_balancer_accumulated_stats_response_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[LoadBalancerAccumulatedStatsResponse, proto.Error] {
+pub fn load_balancer_accumulated_stats_response_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[LoadBalancerAccumulatedStatsResponse, proto.Error] {
     let mut _pb_result_message = load_balancer_accumulated_stats_response()
-    load_balancer_accumulated_stats_response_merge(_pb_b, _pb_at, _pb_end, _pb_limits,
-        mut _pb_result_message)?
+    load_balancer_accumulated_stats_response_merge(
+        _pb_b,
+        _pb_at,
+        _pb_end,
+        _pb_limits,
+        mut _pb_result_message,
+    )?
     Ok(take _pb_result_message)
 }
 
-pub fn load_balancer_accumulated_stats_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: LoadBalancerAccumulatedStatsResponse) -> Result[(),
-    proto.Error] {
+pub fn load_balancer_accumulated_stats_response_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: LoadBalancerAccumulatedStatsResponse,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1804,22 +2143,33 @@ pub fn load_balancer_accumulated_stats_response_merge(_pb_b: Bytes, _pb_at: u64,
                 let mut _pb_entry_key: String = ""
                 let mut _pb_entry_value: i32 = 0i32
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Len => {
-                            _pb_entry_key = proto.read_string(_pb_b, mut _pb_cursor, _pb_entry_end,
-                                1)?
+                            _pb_entry_key = proto.read_string(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                                1,
+                            )?
                         },
                         2 if _pb_entry_kind == Varint => {
-                            _pb_entry_value = proto.read_int32(_pb_b, mut _pb_cursor,
-                                _pb_entry_end)?
+                            _pb_entry_value = proto.read_int32(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                            )?
                         },
                         _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_entry_end, _pb_entry_kind)?,
                     }
                 }
-                list.push(mut _pb_m.num_rpcs_started_by_method, (take _pb_entry_key,
-                    take _pb_entry_value))
+                list.push(
+                    mut _pb_m.num_rpcs_started_by_method,
+                    (take _pb_entry_key, take _pb_entry_value),
+                )
             },
             2 if _pb_kind == Len => {
                 let _pb_entry_end = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
@@ -1827,22 +2177,33 @@ pub fn load_balancer_accumulated_stats_response_merge(_pb_b: Bytes, _pb_at: u64,
                 let mut _pb_entry_key: String = ""
                 let mut _pb_entry_value: i32 = 0i32
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Len => {
-                            _pb_entry_key = proto.read_string(_pb_b, mut _pb_cursor, _pb_entry_end,
-                                1)?
+                            _pb_entry_key = proto.read_string(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                                1,
+                            )?
                         },
                         2 if _pb_entry_kind == Varint => {
-                            _pb_entry_value = proto.read_int32(_pb_b, mut _pb_cursor,
-                                _pb_entry_end)?
+                            _pb_entry_value = proto.read_int32(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                            )?
                         },
                         _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_entry_end, _pb_entry_kind)?,
                     }
                 }
-                list.push(mut _pb_m.num_rpcs_succeeded_by_method, (take _pb_entry_key,
-                    take _pb_entry_value))
+                list.push(
+                    mut _pb_m.num_rpcs_succeeded_by_method,
+                    (take _pb_entry_key, take _pb_entry_value),
+                )
             },
             3 if _pb_kind == Len => {
                 let _pb_entry_end = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
@@ -1850,44 +2211,68 @@ pub fn load_balancer_accumulated_stats_response_merge(_pb_b: Bytes, _pb_at: u64,
                 let mut _pb_entry_key: String = ""
                 let mut _pb_entry_value: i32 = 0i32
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Len => {
-                            _pb_entry_key = proto.read_string(_pb_b, mut _pb_cursor, _pb_entry_end,
-                                1)?
+                            _pb_entry_key = proto.read_string(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                                1,
+                            )?
                         },
                         2 if _pb_entry_kind == Varint => {
-                            _pb_entry_value = proto.read_int32(_pb_b, mut _pb_cursor,
-                                _pb_entry_end)?
+                            _pb_entry_value = proto.read_int32(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                            )?
                         },
                         _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_entry_end, _pb_entry_kind)?,
                     }
                 }
-                list.push(mut _pb_m.num_rpcs_failed_by_method, (take _pb_entry_key,
-                    take _pb_entry_value))
+                list.push(
+                    mut _pb_m.num_rpcs_failed_by_method,
+                    (take _pb_entry_key, take _pb_entry_value),
+                )
             },
             4 if _pb_kind == Len => {
                 let _pb_entry_end = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                 let _pb_entry_limit = proto.descend(_pb_limits, _pb_cursor)?
                 let mut _pb_entry_key: String = ""
-                let mut _pb_entry_value: LoadBalancerAccumulatedStatsResponseMethodStats =
-                    load_balancer_accumulated_stats_response_method_stats()
+                let mut _pb_entry_value: LoadBalancerAccumulatedStatsResponseMethodStats = load_balancer_accumulated_stats_response_method_stats()
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Len => {
-                            _pb_entry_key = proto.read_string(_pb_b, mut _pb_cursor, _pb_entry_end,
-                                1)?
+                            _pb_entry_key = proto.read_string(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                                1,
+                            )?
                         },
                         2 if _pb_entry_kind == Len => {
                             {
-                                let _pb_stop = proto.wire.length_end(_pb_b, mut _pb_cursor,
-                                    _pb_entry_end)?
+                                let _pb_stop = proto.wire.length_end(
+                                    _pb_b,
+                                    mut _pb_cursor,
+                                    _pb_entry_end,
+                                )?
                                 let _pb_child_limit = proto.descend(_pb_entry_limit, _pb_cursor)?
-                                load_balancer_accumulated_stats_response_method_stats_merge(_pb_b,
-                                    _pb_cursor, _pb_stop, _pb_child_limit, mut _pb_entry_value)?
+                                load_balancer_accumulated_stats_response_method_stats_merge(
+                                    _pb_b,
+                                    _pb_cursor,
+                                    _pb_stop,
+                                    _pb_child_limit,
+                                    mut _pb_entry_value,
+                                )?
                                 _pb_cursor = _pb_stop
                             }
                         },
@@ -1907,37 +2292,37 @@ pub type LoadBalancerAccumulatedStatsResponseMethodStats {
     result: List[(i32, i32)],
 }
 
-pub fn load_balancer_accumulated_stats_response_method_stats() ->
-    LoadBalancerAccumulatedStatsResponseMethodStats {
-    LoadBalancerAccumulatedStatsResponseMethodStats(
-        rpcs_started: 0i32,
-        result: list.new(),
-    )
+pub fn load_balancer_accumulated_stats_response_method_stats()
+    -> LoadBalancerAccumulatedStatsResponseMethodStats {
+    LoadBalancerAccumulatedStatsResponseMethodStats(rpcs_started: 0i32, result: list.new())
 }
 
 pub fn load_balancer_accumulated_stats_response_method_stats_size(
-    _pb_m: LoadBalancerAccumulatedStatsResponseMethodStats) -> u64 {
+    _pb_m: LoadBalancerAccumulatedStatsResponseMethodStats,
+) -> u64 {
     let mut _pb_total: u64 = 0
     if _pb_m.rpcs_started != 0 {
         _pb_total += proto.tag_size(1) + proto.int32_len(_pb_m.rpcs_started)
     }
     for _pb_entry_value in _pb_m.result {
-        let _pb_entry_len: u64 = (1 + proto.int32_len(_pb_entry_value.0)) + (1 + proto.int32_len(
-            _pb_entry_value.1))
+        let _pb_entry_len: u64 = (1 + proto.int32_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         _pb_total += proto.length_size(2, _pb_entry_len)
     }
     _pb_total
 }
 
 pub fn load_balancer_accumulated_stats_response_method_stats_encode(
-    _pb_m: LoadBalancerAccumulatedStatsResponseMethodStats, mut _pb_out: Bytes) {
+    _pb_m: LoadBalancerAccumulatedStatsResponseMethodStats,
+    mut _pb_out: Bytes,
+) {
     if _pb_m.rpcs_started != 0 {
         proto.wire.put_tag(mut _pb_out, 1, Varint)
         proto.put_int32(mut _pb_out, _pb_m.rpcs_started)
     }
     for _pb_entry_value in _pb_m.result {
-        let _pb_entry_len: u64 = (1 + proto.int32_len(_pb_entry_value.0)) + (1 + proto.int32_len(
-            _pb_entry_value.1))
+        let _pb_entry_len: u64 = (1 + proto.int32_len(_pb_entry_value.0))
+            + (1 + proto.int32_len(_pb_entry_value.1))
         proto.put_length(mut _pb_out, 2, _pb_entry_len)
         proto.wire.put_tag(mut _pb_out, 1, Varint)
         proto.put_int32(mut _pb_out, _pb_entry_value.0)
@@ -1946,18 +2331,30 @@ pub fn load_balancer_accumulated_stats_response_method_stats_encode(
     }
 }
 
-pub fn load_balancer_accumulated_stats_response_method_stats_decode(_pb_b: Bytes, _pb_at: u64,
-    _pb_end: u64, _pb_limits: proto.Limits) -> Result[
-    LoadBalancerAccumulatedStatsResponseMethodStats, proto.Error] {
+pub fn load_balancer_accumulated_stats_response_method_stats_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[LoadBalancerAccumulatedStatsResponseMethodStats, proto.Error] {
     let mut _pb_result_message = load_balancer_accumulated_stats_response_method_stats()
-    load_balancer_accumulated_stats_response_method_stats_merge(_pb_b, _pb_at, _pb_end, _pb_limits,
-        mut _pb_result_message)?
+    load_balancer_accumulated_stats_response_method_stats_merge(
+        _pb_b,
+        _pb_at,
+        _pb_end,
+        _pb_limits,
+        mut _pb_result_message,
+    )?
     Ok(take _pb_result_message)
 }
 
-pub fn load_balancer_accumulated_stats_response_method_stats_merge(_pb_b: Bytes, _pb_at: u64,
-    _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: LoadBalancerAccumulatedStatsResponseMethodStats) -> Result[(), proto.Error] {
+pub fn load_balancer_accumulated_stats_response_method_stats_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: LoadBalancerAccumulatedStatsResponseMethodStats,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -1972,15 +2369,20 @@ pub fn load_balancer_accumulated_stats_response_method_stats_merge(_pb_b: Bytes,
                 let mut _pb_entry_key: i32 = 0i32
                 let mut _pb_entry_value: i32 = 0i32
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Varint => {
                             _pb_entry_key = proto.read_int32(_pb_b, mut _pb_cursor, _pb_entry_end)?
                         },
                         2 if _pb_entry_kind == Varint => {
-                            _pb_entry_value = proto.read_int32(_pb_b, mut _pb_cursor,
-                                _pb_entry_end)?
+                            _pb_entry_value = proto.read_int32(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                            )?
                         },
                         _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_entry_end, _pb_entry_kind)?,
                     }
@@ -2000,11 +2402,7 @@ pub type ClientConfigureRequest {
 }
 
 pub fn client_configure_request() -> ClientConfigureRequest {
-    ClientConfigureRequest(
-        types: list.new(),
-        metadata: list.new(),
-        timeout_sec: 0i32,
-    )
+    ClientConfigureRequest(types: list.new(), metadata: list.new(), timeout_sec: 0i32)
 }
 
 pub fn client_configure_request_size(_pb_m: ClientConfigureRequest) -> u64 {
@@ -2046,15 +2444,24 @@ pub fn client_configure_request_encode(_pb_m: ClientConfigureRequest, mut _pb_ou
     }
 }
 
-pub fn client_configure_request_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[ClientConfigureRequest, proto.Error] {
+pub fn client_configure_request_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[ClientConfigureRequest, proto.Error] {
     let mut _pb_result_message = client_configure_request()
     client_configure_request_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn client_configure_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: ClientConfigureRequest) -> Result[(), proto.Error] {
+pub fn client_configure_request_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: ClientConfigureRequest,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -2064,19 +2471,34 @@ pub fn client_configure_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
                 if _pb_kind == Len {
                     let _pb_packed_end = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                     while _pb_cursor < _pb_packed_end {
-                        list.push(mut _pb_m.types, client_configure_request_rpc_type_from_number(
-                            proto.read_int32(_pb_b, mut _pb_cursor, _pb_packed_end)?))
+                        list.push(
+                            mut _pb_m.types,
+                            client_configure_request_rpc_type_from_number(
+                                proto.read_int32(_pb_b, mut _pb_cursor, _pb_packed_end)?,
+                            ),
+                        )
                     }
                 } else {
-                    list.push(mut _pb_m.types, client_configure_request_rpc_type_from_number(
-                        proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?))
+                    list.push(
+                        mut _pb_m.types,
+                        client_configure_request_rpc_type_from_number(
+                            proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?,
+                        ),
+                    )
                 }
             },
             2 if _pb_kind == Len => {
                 let _pb_stop = proto.wire.length_end(_pb_b, mut _pb_cursor, _pb_end)?
                 let _pb_child_limit = proto.descend(_pb_limits, _pb_cursor)?
-                list.push(mut _pb_m.metadata, client_configure_request_metadata_decode(_pb_b,
-                    _pb_cursor, _pb_stop, _pb_child_limit)?)
+                list.push(
+                    mut _pb_m.metadata,
+                    client_configure_request_metadata_decode(
+                        _pb_b,
+                        _pb_cursor,
+                        _pb_stop,
+                        _pb_child_limit,
+                    )?,
+                )
                 _pb_cursor = _pb_stop
             },
             3 if _pb_kind == Varint => {
@@ -2105,8 +2527,8 @@ pub fn client_configure_request_metadata() -> ClientConfigureRequestMetadata {
 pub fn client_configure_request_metadata_size(_pb_m: ClientConfigureRequestMetadata) -> u64 {
     let mut _pb_total: u64 = 0
     if client_configure_request_rpc_type_number(_pb_m.type_) != 0 {
-        _pb_total += proto.tag_size(1) + proto.int32_len(
-            client_configure_request_rpc_type_number(_pb_m.type_))
+        _pb_total += proto.tag_size(1)
+            + proto.int32_len(client_configure_request_rpc_type_number(_pb_m.type_))
     }
     if string.byte_len(_pb_m.key) != 0 {
         _pb_total += proto.length_size(2, string.byte_len(_pb_m.key))
@@ -2117,8 +2539,10 @@ pub fn client_configure_request_metadata_size(_pb_m: ClientConfigureRequestMetad
     _pb_total
 }
 
-pub fn client_configure_request_metadata_encode(_pb_m: ClientConfigureRequestMetadata,
-    mut _pb_out: Bytes) {
+pub fn client_configure_request_metadata_encode(
+    _pb_m: ClientConfigureRequestMetadata,
+    mut _pb_out: Bytes,
+) {
     if client_configure_request_rpc_type_number(_pb_m.type_) != 0 {
         proto.wire.put_tag(mut _pb_out, 1, Varint)
         proto.put_int32(mut _pb_out, client_configure_request_rpc_type_number(_pb_m.type_))
@@ -2131,25 +2555,40 @@ pub fn client_configure_request_metadata_encode(_pb_m: ClientConfigureRequestMet
     }
 }
 
-pub fn client_configure_request_metadata_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[ClientConfigureRequestMetadata, proto.Error] {
+pub fn client_configure_request_metadata_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[ClientConfigureRequestMetadata, proto.Error] {
     let mut _pb_result_message = client_configure_request_metadata()
-    client_configure_request_metadata_merge(_pb_b, _pb_at, _pb_end, _pb_limits,
-        mut _pb_result_message)?
+    client_configure_request_metadata_merge(
+        _pb_b,
+        _pb_at,
+        _pb_end,
+        _pb_limits,
+        mut _pb_result_message,
+    )?
     Ok(take _pb_result_message)
 }
 
-pub fn client_configure_request_metadata_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: ClientConfigureRequestMetadata) -> Result[(),
-    proto.Error] {
+pub fn client_configure_request_metadata_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: ClientConfigureRequestMetadata,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
         let (_pb_tag, _pb_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_end)?
         match _pb_tag {
             1 if _pb_kind == Varint => {
-                _pb_m.type_ = client_configure_request_rpc_type_from_number(
-                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?)
+                _pb_m
+                    .type_ = client_configure_request_rpc_type_from_number(
+                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?,
+                )
             },
             2 if _pb_kind == Len => {
                 _pb_m.key = proto.read_string(_pb_b, mut _pb_cursor, _pb_end, 2)?
@@ -2176,15 +2615,24 @@ pub fn client_configure_response_size(_pb_m: ClientConfigureResponse) -> u64 {
 
 pub fn client_configure_response_encode(_pb_m: ClientConfigureResponse, mut _pb_out: Bytes) {}
 
-pub fn client_configure_response_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[ClientConfigureResponse, proto.Error] {
+pub fn client_configure_response_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[ClientConfigureResponse, proto.Error] {
     let mut _pb_result_message = client_configure_response()
     client_configure_response_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn client_configure_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: ClientConfigureResponse) -> Result[(), proto.Error] {
+pub fn client_configure_response_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: ClientConfigureResponse,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -2201,9 +2649,7 @@ pub type MemorySize {
 }
 
 pub fn memory_size() -> MemorySize {
-    MemorySize(
-        rss: 0i64,
-    )
+    MemorySize(rss: 0i64)
 }
 
 pub fn memory_size_size(_pb_m: MemorySize) -> u64 {
@@ -2221,15 +2667,24 @@ pub fn memory_size_encode(_pb_m: MemorySize, mut _pb_out: Bytes) {
     }
 }
 
-pub fn memory_size_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) ->
-    Result[MemorySize, proto.Error] {
+pub fn memory_size_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[MemorySize, proto.Error] {
     let mut _pb_result_message = memory_size()
     memory_size_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn memory_size_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: MemorySize) -> Result[(), proto.Error] {
+pub fn memory_size_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: MemorySize,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -2269,13 +2724,13 @@ pub fn test_orca_report_size(_pb_m: TestOrcaReport) -> u64 {
         _pb_total += proto.tag_size(2) + 8u64
     }
     for _pb_entry_value in _pb_m.request_cost {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            8u64)
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + 8u64)
         _pb_total += proto.length_size(3, _pb_entry_len)
     }
     for _pb_entry_value in _pb_m.utilization {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            8u64)
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + 8u64)
         _pb_total += proto.length_size(4, _pb_entry_len)
     }
     _pb_total
@@ -2291,16 +2746,16 @@ pub fn test_orca_report_encode(_pb_m: TestOrcaReport, mut _pb_out: Bytes) {
         proto.put_double(mut _pb_out, _pb_m.memory_utilization)
     }
     for _pb_entry_value in _pb_m.request_cost {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            8u64)
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + 8u64)
         proto.put_length(mut _pb_out, 3, _pb_entry_len)
         proto.write_string(mut _pb_out, 1, _pb_entry_value.0)
         proto.wire.put_tag(mut _pb_out, 2, I64)
         proto.put_double(mut _pb_out, _pb_entry_value.1)
     }
     for _pb_entry_value in _pb_m.utilization {
-        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0)) + (1 +
-            8u64)
+        let _pb_entry_len: u64 = proto.length_size(1, string.byte_len(_pb_entry_value.0))
+            + (1 + 8u64)
         proto.put_length(mut _pb_out, 4, _pb_entry_len)
         proto.write_string(mut _pb_out, 1, _pb_entry_value.0)
         proto.wire.put_tag(mut _pb_out, 2, I64)
@@ -2308,15 +2763,24 @@ pub fn test_orca_report_encode(_pb_m: TestOrcaReport, mut _pb_out: Bytes) {
     }
 }
 
-pub fn test_orca_report_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) ->
-    Result[TestOrcaReport, proto.Error] {
+pub fn test_orca_report_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[TestOrcaReport, proto.Error] {
     let mut _pb_result_message = test_orca_report()
     test_orca_report_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn test_orca_report_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: TestOrcaReport) -> Result[(), proto.Error] {
+pub fn test_orca_report_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: TestOrcaReport,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -2334,16 +2798,25 @@ pub fn test_orca_report_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limit
                 let mut _pb_entry_key: String = ""
                 let mut _pb_entry_value: f64 = 0.0f64
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Len => {
-                            _pb_entry_key = proto.read_string(_pb_b, mut _pb_cursor, _pb_entry_end,
-                                1)?
+                            _pb_entry_key = proto.read_string(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                                1,
+                            )?
                         },
                         2 if _pb_entry_kind == I64 => {
-                            _pb_entry_value = proto.read_double(_pb_b, mut _pb_cursor,
-                                _pb_entry_end)?
+                            _pb_entry_value = proto.read_double(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                            )?
                         },
                         _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_entry_end, _pb_entry_kind)?,
                     }
@@ -2356,16 +2829,25 @@ pub fn test_orca_report_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limit
                 let mut _pb_entry_key: String = ""
                 let mut _pb_entry_value: f64 = 0.0f64
                 while _pb_cursor < _pb_entry_end {
-                    let (_pb_entry_tag, _pb_entry_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor,
-                        _pb_entry_end)?
+                    let (
+                        _pb_entry_tag,
+                        _pb_entry_kind,
+                    ) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_entry_end)?
                     match _pb_entry_tag {
                         1 if _pb_entry_kind == Len => {
-                            _pb_entry_key = proto.read_string(_pb_b, mut _pb_cursor, _pb_entry_end,
-                                1)?
+                            _pb_entry_key = proto.read_string(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                                1,
+                            )?
                         },
                         2 if _pb_entry_kind == I64 => {
-                            _pb_entry_value = proto.read_double(_pb_b, mut _pb_cursor,
-                                _pb_entry_end)?
+                            _pb_entry_value = proto.read_double(
+                                _pb_b,
+                                mut _pb_cursor,
+                                _pb_entry_end,
+                            )?
                         },
                         _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_entry_end, _pb_entry_kind)?,
                     }
@@ -2384,10 +2866,7 @@ pub type SetReturnStatusRequest {
 }
 
 pub fn set_return_status_request() -> SetReturnStatusRequest {
-    SetReturnStatusRequest(
-        grpc_code_to_return: 0i32,
-        grpc_status_description: "",
-    )
+    SetReturnStatusRequest(grpc_code_to_return: 0i32, grpc_status_description: "")
 }
 
 pub fn set_return_status_request_size(_pb_m: SetReturnStatusRequest) -> u64 {
@@ -2411,15 +2890,24 @@ pub fn set_return_status_request_encode(_pb_m: SetReturnStatusRequest, mut _pb_o
     }
 }
 
-pub fn set_return_status_request_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits) -> Result[SetReturnStatusRequest, proto.Error] {
+pub fn set_return_status_request_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[SetReturnStatusRequest, proto.Error] {
     let mut _pb_result_message = set_return_status_request()
     set_return_status_request_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn set_return_status_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
-    _pb_limits: proto.Limits, mut _pb_m: SetReturnStatusRequest) -> Result[(), proto.Error] {
+pub fn set_return_status_request_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: SetReturnStatusRequest,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
@@ -2429,8 +2917,8 @@ pub fn set_return_status_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64,
                 _pb_m.grpc_code_to_return = proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?
             },
             2 if _pb_kind == Len => {
-                _pb_m.grpc_status_description = proto.read_string(_pb_b, mut _pb_cursor, _pb_end,
-                    2)?
+                _pb_m
+                    .grpc_status_description = proto.read_string(_pb_b, mut _pb_cursor, _pb_end, 2)?
             },
             _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_end, _pb_kind)?,
         }
@@ -2457,8 +2945,8 @@ pub fn hook_request() -> HookRequest {
 pub fn hook_request_size(_pb_m: HookRequest) -> u64 {
     let mut _pb_total: u64 = 0
     if hook_request_hook_request_command_number(_pb_m.command) != 0 {
-        _pb_total += proto.tag_size(1) + proto.int32_len(
-            hook_request_hook_request_command_number(_pb_m.command))
+        _pb_total += proto.tag_size(1)
+            + proto.int32_len(hook_request_hook_request_command_number(_pb_m.command))
     }
     if _pb_m.grpc_code_to_return != 0 {
         _pb_total += proto.tag_size(2) + proto.int32_len(_pb_m.grpc_code_to_return)
@@ -2490,30 +2978,41 @@ pub fn hook_request_encode(_pb_m: HookRequest, mut _pb_out: Bytes) {
     }
 }
 
-pub fn hook_request_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) ->
-    Result[HookRequest, proto.Error] {
+pub fn hook_request_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[HookRequest, proto.Error] {
     let mut _pb_result_message = hook_request()
     hook_request_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn hook_request_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: HookRequest) -> Result[(), proto.Error] {
+pub fn hook_request_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: HookRequest,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
         let (_pb_tag, _pb_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_end)?
         match _pb_tag {
             1 if _pb_kind == Varint => {
-                _pb_m.command = hook_request_hook_request_command_from_number(
-                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?)
+                _pb_m
+                    .command = hook_request_hook_request_command_from_number(
+                    proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?,
+                )
             },
             2 if _pb_kind == Varint => {
                 _pb_m.grpc_code_to_return = proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?
             },
             3 if _pb_kind == Len => {
-                _pb_m.grpc_status_description = proto.read_string(_pb_b, mut _pb_cursor, _pb_end,
-                    3)?
+                _pb_m
+                    .grpc_status_description = proto.read_string(_pb_b, mut _pb_cursor, _pb_end, 3)?
             },
             4 if _pb_kind == Varint => {
                 _pb_m.server_port = proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?
@@ -2537,15 +3036,24 @@ pub fn hook_response_size(_pb_m: HookResponse) -> u64 {
 
 pub fn hook_response_encode(_pb_m: HookResponse, mut _pb_out: Bytes) {}
 
-pub fn hook_response_decode(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits) ->
-    Result[HookResponse, proto.Error] {
+pub fn hook_response_decode(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+) -> Result[HookResponse, proto.Error] {
     let mut _pb_result_message = hook_response()
     hook_response_merge(_pb_b, _pb_at, _pb_end, _pb_limits, mut _pb_result_message)?
     Ok(take _pb_result_message)
 }
 
-pub fn hook_response_merge(_pb_b: Bytes, _pb_at: u64, _pb_end: u64, _pb_limits: proto.Limits,
-    mut _pb_m: HookResponse) -> Result[(), proto.Error] {
+pub fn hook_response_merge(
+    _pb_b: Bytes,
+    _pb_at: u64,
+    _pb_end: u64,
+    _pb_limits: proto.Limits,
+    mut _pb_m: HookResponse,
+) -> Result[(), proto.Error] {
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
