@@ -260,7 +260,7 @@ fn serve(
     let mut listeners: List[Listener] = list.new()
     list.push(mut listeners, take listener)
     let mut line = string.new()
-    string.push_u64(mut line, int.widen(addr.port))
+    std.string.push_uint(mut line, int.widen(addr.port), 10, 0, '0')
     string.push_char(mut line, '\n')
     result.unwrap(stdout.write(out, line))
     let mut routes: grpc.Router[App] = grpc.router()

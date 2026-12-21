@@ -169,17 +169,20 @@ gRPC's interoperability test service written this way.
 `serve_connection` reaches `Net`, `Clock` and `Tasks`. Only `serve` reaches `Secret`,
 through the `std.https.Identity` keys it is given. A client-only consumer still writes the
 row above, because a binding covers every kind the package reaches.
-`tools/check-audit.py` holds these rows exactly.
+The consumer job audits a packed consumer against these rows exactly, with the `grpc`
+policy of the shared consumer tool in hirsel-lang/testing.
 
 ## Verification
 
 ```sh
-hirsel test . --locked --rerun --test-timeout 300 -j 2
-tools/check-packed
-eval "$(tools/install-peers /path/to/peers | sed 's/^/export /')"
+hirsel test . --all --frozen --package-store STORE --grant Tasks --rerun -j 2
+eval "$(tools/install-peers /path/to/peers /path/to/proto STORE | sed 's/^/export /')"
 tools/check-generated "$PROTOC" "$PROTOC_GEN_HIRSEL"
-tools/interop
+HIRSEL_PACKAGE_STORE=STORE tools/interop
 ```
+
+STORE holds the locked libraries of grpc and of the proto checkout; CI builds it with the
+shared `hirsel-package-store` action.
 
 The laws run under `std.sim`'s network and clock. `laws/wire_laws` feeds the de-framer
 messages cut at every byte boundary and restates grpc-go's tables for `grpc-timeout` and

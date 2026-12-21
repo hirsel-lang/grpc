@@ -110,7 +110,7 @@ pub fn encode_timeout(remaining_ns: u64) -> String {
             whole + 1
         }
         if count <= TIMEOUT_VALUE_MAX || unit == b'H' {
-            string.push_u64(mut s, std.order.min(count, TIMEOUT_VALUE_MAX))
+            std.string.push_uint(mut s, std.order.min(count, TIMEOUT_VALUE_MAX), 10, 0, '0')
             string.push(
                 mut s,
                 match unit {

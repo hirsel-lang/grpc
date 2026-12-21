@@ -194,7 +194,7 @@ fn head_status(f: h2.hpack.Fields, end_stream: bool) -> Option[Status] {
     }
     if http != 200 {
         let mut message = string.from("HTTP status ")
-        string.push_u64(mut message, http)
+        std.string.push_uint(mut message, http, 10, 0, '0')
         return Some(text(wire.http_code(http), message))
     }
     let grpc_type = match field(f, b"content-type") {

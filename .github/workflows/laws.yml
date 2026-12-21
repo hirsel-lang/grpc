@@ -18,28 +18,81 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@eeeda9776ad1305c35e17d9a0a47b491930e57c1
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@605cb9eaa0bc31eec0e810d87d05810ca3bb9233
     with:
-      allow: '{".":"Net,Clock,Tasks,Secret"}'
-      checks: tools/check-packed
+      tests: |
+        . --grant Tasks
+      required: |
+        hirsel.ai/grpc@1/laws/grpc_timeout_reads_as_grpc_go_does
+        hirsel.ai/grpc@1/laws/grpc_status_is_authoritative_and_a_clean_end_without_it_is_internal
+        hirsel.ai/grpc@1/laws/requests_the_protocol_refuses_get_the_protocols_answers
+      floors: '{". --grant Tasks": 20}'
+
+  consumer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hirsel-lang/testing
+          ref: 0bb939e75b613b21d2ecaafa46e65f265f22f20e
+          path: ci-testing
+          persist-credentials: false
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@605cb9eaa0bc31eec0e810d87d05810ca3bb9233
+      - id: store
+        uses: hirsel-lang/.github/.github/actions/hirsel-package-store@605cb9eaa0bc31eec0e810d87d05810ca3bb9233
+      - name: Build the consumer check tool
+        working-directory: ci-testing/tools/consumer
+        run: hirsel build . --frozen --package-store "${{ steps.store.outputs.path }}" --grant LaunchDir=consumer -o check-tool
+      - name: Pack grpc
+        run: hirsel pack . --frozen --package-store "${{ steps.store.outputs.path }}" -o examples/consumer/grpc.hpkg > examples/consumer/GRPC.pack
+      - name: Stage the consumer
+        run: ./ci-testing/tools/consumer/check-tool --hirsel-dir=consumer "${{ github.workspace }}/examples/consumer" -- stage GRPC
+      - name: Lock, build, run and audit the consumer
+        working-directory: examples/consumer
+        env:
+          STORE: ${{ steps.store.outputs.path }}
+        run: |
+          hirsel lock . --package-store "$STORE"
+          hirsel build . --frozen --package-store "$STORE" --grant Tasks -o check-consumer
+          ./check-consumer
+          hirsel audit . --frozen --package-store "$STORE" --json > audit.json
+      - name: Check the audit
+        run: ./ci-testing/tools/consumer/check-tool --hirsel-dir=consumer "${{ github.workspace }}/examples/consumer" -- audit grpc
 
   interop:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+      # The store action reads the locks of the checked-out repository, so proto's go in first.
+      - uses: actions/checkout@v4
+        with:
+          repository: hirsel-lang/proto
+          ref: 2be41ae0187b0519dade026447713a5c196c7461
+          persist-credentials: false
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@605cb9eaa0bc31eec0e810d87d05810ca3bb9233
+      - uses: hirsel-lang/.github/.github/actions/hirsel-package-store@605cb9eaa0bc31eec0e810d87d05810ca3bb9233
+      - name: Keep the proto checkout
+        run: cp -R . "$RUNNER_TEMP/proto"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - id: store
+        uses: hirsel-lang/.github/.github/actions/hirsel-package-store@605cb9eaa0bc31eec0e810d87d05810ca3bb9233
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.0'
           cache: false
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-github@4c1aaa178ef5ca2d752575631d38dc0d44d7dcda
       - name: Install grpc-go, tonic, grpcurl, protoc and protoc-gen-hirsel at their pins
-        run: tools/install-peers "$RUNNER_TEMP/peers" >> "$GITHUB_ENV"
+        run: tools/install-peers "$RUNNER_TEMP/peers" "$RUNNER_TEMP/proto" "${{ steps.store.outputs.path }}" >> "$GITHUB_ENV"
       - name: Check the generated example sources against the generator
         run: tools/check-generated "$PROTOC" "$PROTOC_GEN_HIRSEL"
       - name: Run the interop matrix against grpc-go, tonic and grpcurl
+        env:
+          HIRSEL_PACKAGE_STORE: ${{ steps.store.outputs.path }}
         run: |
           set -o pipefail
           tools/interop | tee "$GITHUB_STEP_SUMMARY"

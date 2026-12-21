@@ -1,7 +1,7 @@
 // A consumer of the packed package: one unary call over std.sim's network and clock,
 // first to serve_connection and then to serve. The handler gets its data through the
-// state given to the server, as every handler does. tools/check-packed runs this and
-// audits its authority card.
+// state given to the server, as every handler does. The consumer job builds and runs this
+// and audits its authority card.
 type App: shareable + send {
     greeting: String
 }

@@ -2,14 +2,16 @@
 
 - Write "Hirsel" in prose. Commits use the maintainer's identity only and carry no AI
   attribution or trailers.
-- Check every change with `hirsel test . --test-timeout 300` and `tools/check-packed`. CI (`.github/workflows/laws.yml`) runs the same steps on the pinned
-  toolchain, then installs grpc-go, tonic and grpcurl at their pins and runs `tools/interop`.
+- Check every change with `hirsel test . --all --frozen --grant Tasks`. CI
+  (`.github/workflows/laws.yml`) runs the laws on Direct, audits a packed consumer with the
+  shared consumer tool, then installs grpc-go, tonic and grpcurl at their pins and runs
+  `tools/interop`.
 - grpc sits on `hirsel.ai/h2`. Keepalive PINGs, PING-abuse strikes, the stream deadline,
   the reset of a cancelled handler and the answer to a failed handler are h2's. Do not
   build a PING loop, a reset watcher or a task per call here.
 - The API is bytes. Typed stubs come from `protoc-gen-hirsel --hirsel_opt=grpc`
   (hirsel-lang/proto), and the files under `examples/interop` beside `main.hirsel` are its
-  output. After a generator change, raise `PROTO_COMMIT` in `tools/install-peers` and
+  output. After a generator change, raise the proto `ref` in the interop job of `laws.yml` and
   regenerate with `tools/check-generated <protoc> <plugin> --write`. Never edit or format
   them by hand.
 - Module `wire` must stay pure: no capability, handle or function value in any exported

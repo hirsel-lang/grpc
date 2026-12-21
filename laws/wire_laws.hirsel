@@ -108,7 +108,7 @@ pub fn messages_survive_every_data_boundary() -> Result[(), String] {
     for cut in 0u64 .. list.len(stream) + 1 {
         if deframe(stream, cuts_at(cut, cut), 4096) != Ok(clone(want)) {
             let mut label = string.from("cut at ")
-            string.push_u64(mut label, cut)
+            std.string.push_uint(mut label, cut, 10, 0, '0')
             return fail(label, "wrong messages")
         }
     }

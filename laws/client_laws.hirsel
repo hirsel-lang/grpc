@@ -388,7 +388,7 @@ fn expect(
     }
     if outcome.status.code != code {
         let mut what = string.from("wrong status code ")
-        string.push_u64(mut what, int.widen(grpc.code_number(outcome.status.code)))
+        std.string.push_uint(mut what, int.widen(grpc.code_number(outcome.status.code)), 10, 0, '0')
         string.push(mut what, ": ")
         string.push(mut what, outcome.status.message)
         return fail(label, what)
@@ -633,7 +633,7 @@ fn a_stream_reset_maps_by_its_code_at_every_point_of_a_call(
     let whole = pong()
     for (wire_code, want) in rows {
         let mut label = string.from("RST_STREAM code ")
-        string.push_u64(mut label, int.widen(wire_code))
+        std.string.push_uint(mut label, int.widen(wire_code), 10, 0, '0')
         let got0 = stream_call(tasks, world, reset(wire_code))
         expect(cat(label, " before the response head"), got0, want, 0)?
         let got1 = stream_call(tasks, world, join(ok_head(), reset(wire_code), none()))

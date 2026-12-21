@@ -117,7 +117,7 @@ fn push_status(mut f: h2.hpack.Fields, st: Status) {
         Internal
     }
     let mut number = string.new()
-    string.push_u64(mut number, int.widen(code_number(code)))
+    std.string.push_uint(mut number, int.widen(code_number(code)), 10, 0, '0')
     push_field(mut f, "grpc-status", string.as_bytes(number))
     if !valid {
         push_field(mut f, "grpc-message", b"the handler returned invalid trailing metadata")

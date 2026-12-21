@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Installs the interop peers at their pinned versions into <dir> and prints the environment
 # tools/interop and tools/check-generated need. Needs go (1.26 or newer), cargo, cmake, git, curl
-# and hirsel on PATH. Usage: tools/install-peers <dir>
+# and hirsel on PATH, a hirsel-lang/proto checkout and a package store holding its locked
+# libraries. Usage: tools/install-peers <dir> <proto checkout> <package store>
 set -euo pipefail
 GRPC_GO=00dd8b419bbd7a4b531a757bfd1b9a020a3b6169
 TONIC_COMMIT=c7e68c59d40ee667ec09cbe9e056a440fc58550d
-PROTO_COMMIT=f16ae24aa65f7a7ba836bd5023396966bb2fca95
 GRPCURL_VERSION=v1.9.3
+proto=$(realpath -e "$2") store=$(realpath -e "$3")
 mkdir -p "$1"
 cd "$1"
 dir=$PWD
@@ -34,8 +35,8 @@ dir=$PWD
     (cd tonic && PROTOC=$dir/protoc/bin/protoc cargo build -p interop --bins \
         --features protoc-gen-grpc-rust)
 
-    fetch hirsel-lang/proto "$PROTO_COMMIT" proto
-    hirsel build proto/protoc_gen --locked -o "$dir/bin/protoc-gen-hirsel"
+    (cd "$proto/protoc_gen" && hirsel build . --frozen --package-store "$store" -o .peer-plugin)
+    mv "$proto/protoc_gen/.peer-plugin" "$dir/bin/protoc-gen-hirsel"
 } >&2
 printf '%s\n' "GO_CLIENT=$dir/bin/client" "GO_SERVER=$dir/bin/server" "GRPCURL=$dir/bin/grpcurl" \
-    "TONIC=$dir/tonic" "PROTO=$dir/proto" "PROTOC=$dir/protoc/bin/protoc" "PROTOC_GEN_HIRSEL=$dir/bin/protoc-gen-hirsel"
+    "TONIC=$dir/tonic" "PROTO=$proto" "PROTOC=$dir/protoc/bin/protoc" "PROTOC_GEN_HIRSEL=$dir/bin/protoc-gen-hirsel"
