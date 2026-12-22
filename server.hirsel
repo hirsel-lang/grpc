@@ -514,21 +514,55 @@ fn unary_call[S](
     }
 }
 
-/// Serves gRPC on every listener: over TLS with ALPN h2 when identities is not empty,
-/// else cleartext with prior knowledge. Every handler shares state. Returns when every
-/// listener has failed.
-pub fn serve[S: shareable + send](
+type UnitSeed[X: cross, S: shareable + send]: cross {
+    clock: Clock,
+    seed: X,
+    make: fn(take X, u64) -> Option[(ServerConfig, Router[S], S)] waits,
+}
+
+fn make_app[X: cross, S: shareable + send](
+    take input: UnitSeed[X, S],
+    index: u64,
+) -> Option[(h2.conn.Options, App[S])] waits {
+    let UnitSeed(clock, seed: take seed, make) = take input
+    let Some((take cfg, take routes, take state)) = make(take seed, index) else {
+        return None
+    }
+    let app = App(router: take routes, state: take state, clock, message_max: cfg.message_max)
+    Some((server_options(cfg), take app))
+}
+
+/// Builds a router and shared application state in each HTTP/2 unit.
+/// The first stop deadline covers every call, connection and unit.
+pub fn serve[X: cross, S: shareable + send](
     take listeners: List[Listener],
     clock: Clock,
     tasks: Tasks,
     take identities: List[std.https.Identity],
-    take r: Router[S],
-    take state: S,
-    cfg: ServerConfig,
+    limits: h2.conn.ServerLimits,
+    take control: h2.conn.Control,
+    take seeds: List[X],
+    make: fn(take X, u64) -> Option[(ServerConfig, Router[S], S)] waits,
 ) -> Result[(), h2.conn.Error] waits {
-    let app = App(router: take r, state: take state, clock, message_max: cfg.message_max)
+    let mut inputs: List[UnitSeed[X, S]] = list.new()
+    let mut pending = take seeds
+    list.reverse(mut pending)
+    while let Some(take seed) = list.pop(mut pending) {
+        list.push(mut inputs, UnitSeed(clock, seed: take seed, make))
+    }
+    let factory: fn(take UnitSeed[X, S], u64) -> Option[(h2.conn.Options, App[S])] waits = make_app
     let run: fn(App[S], take h2.conn.Stream) waits = handle
-    h2.conn.serve(take listeners, clock, tasks, take identities, server_options(cfg), take app, run)
+    h2.conn.serve(
+        take listeners,
+        clock,
+        tasks,
+        take identities,
+        limits,
+        take control,
+        take inputs,
+        factory,
+        run,
+    )
 }
 
 /// Serves gRPC on one established transport.
