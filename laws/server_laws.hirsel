@@ -903,6 +903,12 @@ fn a_four_mebibyte_message_arrives_and_decodes_and_its_room_comes_back(
     let l = start_large(tasks, 16 * MIB)?
     let page = page_bytes(4 * MIB)
     let a = large_channel(l, tasks)?
+    // Around what a handler holds without borrowing, once and twice.
+    let mut n: u64 = 27000
+    while n <= 72000 {
+        arrives(a, page_bytes(n), sized("a message", n))?
+        n += 3000
+    }
     arrives(a, page, "the first message")?
     arrives(a, page, "after a handler that returned")?
     match grpc.unary(a, "/law.Large/Broken", page, grpc.call_options()) {

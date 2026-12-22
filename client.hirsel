@@ -388,6 +388,9 @@ fn pull(mut s: ClientStream) -> Result[Option[Bytes], Status] waits {
                 continue
             },
         }
+        // The piece before has been read, and may leave no room for the next one.
+        s.data = list.new()
+        s.at = 0
         let piece = match s.stream {
             Some(stream) => h2.conn.next(stream),
             None => Error(Closed),
@@ -420,7 +423,6 @@ fn pull(mut s: ClientStream) -> Result[Option[Bytes], Status] waits {
             },
             Ok(Body(take chunk, end_stream)) => {
                 s.data = take chunk
-                s.at = 0
                 if end_stream {
                     // The stream ended on DATA: no trailers will come. Deliver what is
                     // whole first; the status follows when the data runs out.

@@ -105,7 +105,11 @@ Under `serve` it comes from the budget of the task that calls `serve`, half of w
 lent: give that task at least 16 MiB for 4 MiB messages, and about 2.25 MiB for each
 connection from the other half. Under `serve_connection` it is what the calling task has
 beyond `connection.task_bytes`. When other connections hold all of it, a large message is
-refused with RESOURCE_EXHAUSTED; one that fits the handler's own budget never is.
+refused with RESOURCE_EXHAUSTED; one of up to 40,000 bytes never is.
+
+A client can start as many uploads as the server allows streams. h2 counts the flow-control
+window of each against the connection's budget, borrows what it lacks from the same half, and
+refuses a call it has no room for with REFUSED_STREAM, which clients retry.
 
 Only request messages widen the budget. A handler that needs more for its own work gets it by
 raising `connection.handler_bytes`. A response can be larger than the budget: `reply` sends it

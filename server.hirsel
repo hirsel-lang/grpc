@@ -181,6 +181,7 @@ fn server_status(e: h2.conn.Error) -> Status {
     match e {
         Timeout => text(DeadlineExceeded, "deadline exceeded"),
         NoRoom(_) => text(ResourceExhausted, "no room for the response message"),
+        Stream(_, EnhanceYourCalm) => text(ResourceExhausted, "no room for the request message"),
         _ => text(Cancelled, "the client ended the call"),
     }
 }
@@ -292,10 +293,12 @@ pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
             }
             return Ok(None)
         }
+        // The piece before has been read, and may leave no room for the next one.
+        s.data = list.new()
+        s.at = 0
         match h2.conn.next(s.stream) {
             Ok(Body(take chunk, end_stream)) => {
                 s.data = take chunk
-                s.at = 0
                 s.request_ended = end_stream
             },
             Ok(Tail(_)) => {

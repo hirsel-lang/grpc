@@ -32,6 +32,9 @@ pub opaque type Deframer: send {
 /// What a growing message starts with. Any handler has that much.
 const GROW_MIN: u64 = 4096
 
+/// The largest piece of DATA h2 hands over, which the caller holds beside the message.
+const PIECE_MAX: u64 = 16384
+
 /// A de-framer refusing messages longer than message_max.
 pub fn deframer(message_max: u64) -> Deframer {
     Deframer(
@@ -48,6 +51,21 @@ pub fn deframer(message_max: u64) -> Deframer {
 /// NoRoom again if the message still does not fit, and goes on when it is called once more.
 pub fn grow(mut d: Deframer) {
     d.growing = true
+}
+
+/// Reserves n bytes in body if the caller can then still hold the pieces they come in.
+fn reserve_message(mut body: Bytes, n: u64) -> bool {
+    if let Error(_) = list.try_reserve(mut body, n) {
+        return false
+    }
+    if n > GROW_MIN {
+        let mut piece: Bytes = list.new()
+        if let Error(_) = list.try_reserve(mut piece, std.order.min(n, PIECE_MAX)) {
+            body = list.new()
+            return false
+        }
+    }
+    true
 }
 
 /// Consumes input from at and returns the next whole message, or NeedMore with at at the
@@ -74,7 +92,7 @@ pub fn feed(mut d: Deframer, input: Bytes, mut at: u64) -> Result[Step, FrameErr
         }
         // Growing by appends would hold two copies and refuse a message that fits once.
         if !d.growing {
-            if let Error(_) = list.try_reserve(mut d.body, declared) {
+            if !reserve_message(mut d.body, declared) {
                 // The prefix's last byte is read again by a feed that tries once more.
                 let _ = list.pop(mut d.prefix)
                 at -= 1
