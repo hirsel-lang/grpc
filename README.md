@@ -91,6 +91,8 @@ A handler starts with a budget of `connection.handler_bytes` (64 KiB). A request
 does not fit widens it, through `h2.conn.widen`, by twice the message: once to receive it and
 once to decode it. So a 4 MiB message with one large bytes field needs 8 MiB, which is all
 that the handlers of one connection can hold at once. The room is back when the call ends.
+It is borrowed as the message arrives, at most five times what has arrived until all of it
+has, so a client that only announces large messages keeps no room from anyone.
 Under `serve` it comes from the budget of the task that calls `serve`, half of which can be
 lent: give that task at least 16 MiB for 4 MiB messages, and about 2.25 MiB for each
 connection from the other half. Under `serve_connection` it is what the calling task has
@@ -117,7 +119,8 @@ What the server refuses, and how:
 | malformed `grpc-timeout` | HTTP 400 with INTERNAL, as grpc-go answers |
 | unary method given no request or more than one | UNIMPLEMENTED |
 | message over `ServerConfig.message_max` | RESOURCE_EXHAUSTED, from the prefix |
-| message there is no room to widen the handler's budget for | RESOURCE_EXHAUSTED, from the prefix |
+| message that needs more room than its connection can still borrow | RESOURCE_EXHAUSTED, from the prefix |
+| message that finds the server's room lent out | RESOURCE_EXHAUSTED, as it arrives |
 | message with the compressed flag | UNIMPLEMENTED |
 | request cut inside a message | INTERNAL |
 | status metadata that breaks the rules | INTERNAL |

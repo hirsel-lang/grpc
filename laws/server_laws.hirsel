@@ -954,13 +954,9 @@ fn a_connection_over_its_room_is_refused_while_another_ones_calls_go_on(
     Ok(())
 }
 
-// Five bytes announce a message, so a client can borrow all there is without sending one.
-@test
-fn announced_messages_that_never_come_leave_other_calls_and_connections_alone(
-    tasks: Tasks,
-) -> Result[(), String] waits {
-    let l = start_large(tasks, 16 * MIB)?
-    let b = large_channel(l, tasks)?
+/// A connection that announces 4 MiB on each of eight streams and sends none of it, once
+/// the server has read all of that.
+fn announce(l: Large) -> Result[(ReadHalf, WriteHalf), String] waits {
     let Ok(take socket) = host.connect(l.world.net, l.addr, Never) else {
         return Error("the announcing client could not connect")
     }
@@ -975,34 +971,38 @@ fn announced_messages_that_never_come_leave_other_calls_and_connections_alone(
         list.append(mut frames, raw_frame(HEADERS, 4, 2 * i + 1, head))
         list.append(mut frames, raw_frame(DATA, 0, 2 * i + 1, b"\x00\x00\x40\x00\x00"))
     }
+    list.append(mut frames, raw_frame(6, 0, 0, b"announce"))
     if let Error(_) = write_all(mut writer, frames, Never) {
         return Error("the announcing client could not write")
     }
-    // One of the eight has all the room; the other seven are refused at once.
-    let mut d = h2.hpack.decoder(4096)
-    let mut refused: u64 = 0
-    while refused < 7 {
+    loop {
         let Ok(take f) = read_frame(mut reader, l.world.clock) else {
             return Error("the announcing connection ended")
         }
         if f.kind == HEADERS {
-            let mut fields = result.unwrap(h2.hpack.fields(4096, 32))
-            let Ok(
-                _,
-            ) = h2.hpack.decode(mut d, f.payload, 0, list.len(f.payload), 65536, mut fields) else {
-                return Error("the server's HEADERS did not decode")
-            }
-            if !has(fields, "grpc-status", b"8") {
-                return Error("an announced message was not refused as RESOURCE_EXHAUSTED")
-            }
-            refused += 1
+            return Error("a message that may still come was refused")
+        }
+        if f.kind == 6 {
+            return Ok((take reader, take writer))
         }
     }
-    arrives(b, b"small", "another connection's call")?
-    arrives(b, page_bytes(16384), "another connection's 16 KiB")?
+}
+
+// Five bytes announce a message, so what they borrow a client could keep from everyone.
+@test
+fn announced_messages_that_never_come_leave_a_large_message_its_room(
+    tasks: Tasks,
+) -> Result[(), String] waits {
+    // Half of 24 MiB is lent: 12 MiB for the 64 MiB announced and the 8 MiB needed.
+    let l = start_large(tasks, 24 * MIB)?
+    let b = large_channel(l, tasks)?
+    let first = announce(l)?
+    let second = announce(l)?
+    arrives(b, page_bytes(4 * MIB), "another connection's 4 MiB")?
+    arrives(b, b"small", "another connection's small message")?
     let c = large_channel(l, tasks)?
-    arrives(c, b"small", "a new connection's call")?
-    let _ = (take reader, take writer, take b, take c)
+    arrives(c, page_bytes(4 * MIB), "a new connection's 4 MiB")?
+    let _ = (take first, take second, take b, take c)
     stop_large(take l)
     Ok(())
 }

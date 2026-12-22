@@ -12,9 +12,9 @@ pub const MESSAGE_MAX: u64 = 4194304
 pub const PREFIX_LEN: u64 = 5
 
 /// Why a message was refused: its declared length is over the limit (the length is
-/// carried), the current memory limit has no room for that length (carried too), or its
-/// compressed flag is not 0. Compression is not implemented, and any flag other than 0 or 1
-/// is the same refusal.
+/// carried), the current memory limit has no room for it (the bytes it needs at once are
+/// carried), or its compressed flag is not 0. Compression is not implemented, and any flag
+/// other than 0 or 1 is the same refusal.
 pub type FrameError: key = TooLarge(u64) | NoRoom(u64) | Compressed
 
 pub type Step = Message(Bytes) | NeedMore
@@ -25,17 +25,40 @@ pub opaque type Deframer: send {
     max: u64,
     prefix: Bytes,
     need: u64,
-    body: Bytes
+    body: Bytes,
+    growing: bool
 }
+
+/// A growing message has room for all of it, a quarter, a sixteenth and so on: the least
+/// that holds what has arrived and is not under GROW_MIN, whose first steps fit a default
+/// handler.
+const GROW_MIN: u64 = 4096
+
+const GROW_TIMES: u64 = 4
 
 /// A de-framer refusing messages longer than message_max.
 pub fn deframer(message_max: u64) -> Deframer {
-    Deframer(max: message_max, prefix: list.with_capacity(PREFIX_LEN), need: 0, body: list.new())
+    Deframer(
+        max: message_max,
+        prefix: list.with_capacity(PREFIX_LEN),
+        need: 0,
+        body: list.new(),
+        growing: false,
+    )
+}
+
+/// After NoRoom from a message's prefix: takes that message in room that grows with the
+/// bytes that have arrived, so that a peer's announcement alone reserves nothing. feed is
+/// then NoRoom again whenever the next room does not fit, and goes on from there when it is
+/// called once more. Growing copies the message, a third of it in all.
+pub fn grow(mut d: Deframer) {
+    d.growing = true
 }
 
 /// Consumes input from at and returns the next whole message, or NeedMore with at at the
 /// end of input. A length over the limit or without room is refused when its fourth byte
-/// arrives, before any payload byte is taken; the de-framer is unusable after an error.
+/// arrives, before any payload byte is taken; the de-framer is unusable after an error
+/// other than NoRoom.
 pub fn feed(mut d: Deframer, input: Bytes, mut at: u64) -> Result[Step, FrameError] {
     let end = list.len(input)
     let prefix_len = list.len(d.prefix)
@@ -55,15 +78,32 @@ pub fn feed(mut d: Deframer, input: Bytes, mut at: u64) -> Result[Step, FrameErr
             return Error(TooLarge(declared))
         }
         // Growing by appends would hold two copies and refuse a message that fits once.
-        if let Error(_) = list.try_reserve(mut d.body, declared) {
-            // The prefix's last byte is read again by a feed that tries once more.
-            let _ = list.pop(mut d.prefix)
-            at -= 1
-            return Error(NoRoom(declared))
+        if !d.growing {
+            if let Error(_) = list.try_reserve(mut d.body, declared) {
+                // The prefix's last byte is read again by a feed that tries once more.
+                let _ = list.pop(mut d.prefix)
+                at -= 1
+                return Error(NoRoom(declared))
+            }
         }
         d.need = declared
     }
-    let take_n = std.order.min(d.need - list.len(d.body), end - at)
+    let have = list.len(d.body)
+    let take_n = std.order.min(d.need - have, end - at)
+    let held = list.capacity(d.body)
+    if d.growing && have + take_n > held {
+        let least = std.order.max(GROW_MIN, have + take_n)
+        let mut room = d.need
+        while room / GROW_TIMES >= least {
+            room /= GROW_TIMES
+        }
+        let mut body: Bytes = list.new()
+        if let Error(_) = list.try_reserve(mut body, room) {
+            return Error(NoRoom(held + room))
+        }
+        list.append(mut body, d.body)
+        d.body = take body
+    }
     list.append(mut d.body, list.slice(input, at, at + take_n))
     at += take_n
     if list.len(d.body) < d.need {
@@ -72,6 +112,7 @@ pub fn feed(mut d: Deframer, input: Bytes, mut at: u64) -> Result[Step, FrameErr
     let message: Bytes = core.replace(mut d.body, list.new())
     list.clear(mut d.prefix)
     d.need = 0
+    d.growing = false
     Ok(Message(take message))
 }
 

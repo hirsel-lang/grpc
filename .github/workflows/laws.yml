@@ -33,7 +33,7 @@ jobs:
         hirsel.ai/grpc@1/laws/a_stream_reset_maps_by_its_code_at_every_point_of_a_call
         hirsel.ai/grpc@1/laws/a_unary_call_is_answered_with_head_message_and_ok_trailers
         hirsel.ai/grpc@1/laws/an_http_status_without_grpc_status_maps_by_the_table
-        hirsel.ai/grpc@1/laws/announced_messages_that_never_come_leave_other_calls_and_connections_alone
+        hirsel.ai/grpc@1/laws/announced_messages_that_never_come_leave_a_large_message_its_room
         hirsel.ai/grpc@1/laws/binary_metadata_is_unpadded_base64_and_reads_either_form
         hirsel.ai/grpc@1/laws/caller_metadata_is_checked
         hirsel.ai/grpc@1/laws/goaway_below_the_stream_is_unavailable
