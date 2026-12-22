@@ -32,6 +32,8 @@ pub opaque type ServerStream {
     at: u64,
     /// The length of a message that needs borrowed room and has none yet, or 0.
     large: u64,
+    /// Whether message_room already widened this stream for the message being read.
+    widened: bool,
     request_ended: bool,
     head_sent: bool,
     /// Holds END_ROOM bytes of the handler's budget until the call ends.
@@ -199,7 +201,7 @@ fn end_room() -> Option[Bytes] {
 }
 
 /// A message this small fits a default handler twice over.
-const SMALL: u64 = 16384
+const SMALL: u64 = 24576
 
 /// Widens the handler's budget by n; h2 asks through a channel, which END_ROOM pays for.
 fn widen(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits {
@@ -228,7 +230,9 @@ fn message_room(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits 
     if s.large != 0 {
         let twice = 2 * s.large
         s.large = 0
-        return widen(mut s, twice)
+        widen(mut s, twice)?
+        s.widened = true
+        return Ok(())
     }
     // No connection has this much, so h2 lends nothing and says what it could lend.
     if let Error(e) = widen(mut s, 18446744073709551615) {
@@ -267,7 +271,12 @@ pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
         match wire.feed(mut s.deframer, s.data, mut s.at) {
             Ok(Message(take m)) => {
                 s.large = 0
-                decode_room(mut s, list.len(m))
+                let widened = s.widened
+                s.widened = false
+                let n = list.len(m)
+                if n > SMALL && !widened {
+                    decode_room(mut s, n)
+                }
                 return Ok(Some(take m))
             },
             Ok(NeedMore) => {},
@@ -547,6 +556,7 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
         data: list.new(),
         at: 0,
         large: 0,
+        widened: false,
         request_ended,
         head_sent: false,
         room: end_room(),

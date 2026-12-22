@@ -53,14 +53,14 @@ pub fn grow(mut d: Deframer) {
     d.growing = true
 }
 
-/// Reserves n bytes in body if the caller can then still hold the pieces they come in.
-fn reserve_message(mut body: Bytes, n: u64) -> bool {
+/// Reserves n bytes in body if the caller can then still hold the pieces still to come.
+fn reserve_message(mut body: Bytes, n: u64, left: u64) -> bool {
     if let Error(_) = list.try_reserve(mut body, n) {
         return false
     }
-    if n > GROW_MIN {
+    if left > GROW_MIN {
         let mut piece: Bytes = list.new()
-        if let Error(_) = list.try_reserve(mut piece, std.order.min(n, PIECE_MAX)) {
+        if let Error(_) = list.try_reserve(mut piece, std.order.min(left, PIECE_MAX)) {
             body = list.new()
             return false
         }
@@ -91,8 +91,9 @@ pub fn feed(mut d: Deframer, input: Bytes, mut at: u64) -> Result[Step, FrameErr
             return Error(TooLarge(declared))
         }
         // Growing by appends would hold two copies and refuse a message that fits once.
+        let left = int.saturating_sub(declared, end - at)
         if !d.growing {
-            if !reserve_message(mut d.body, declared) {
+            if !reserve_message(mut d.body, declared, left) {
                 // The prefix's last byte is read again by a feed that tries once more.
                 let _ = list.pop(mut d.prefix)
                 at -= 1
