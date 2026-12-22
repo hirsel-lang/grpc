@@ -71,11 +71,11 @@ pub fn unary_method[S](mut r: Router[S], path: String,
 pub fn stream_method[S](mut r: Router[S], path: String,
     h: fn(S, mut ServerStream, Context) -> Result[(), Status] waits)
 pub fn serve[X: cross, S: shareable + send](take listeners: List[Listener], clock: Clock,
-    tasks: Tasks, take identities: List[std.https.Identity], limits: h2.conn.ServerLimits,
+    tasks: Tasks, err: Stderr, take identities: List[std.https.Identity], limits: h2.conn.ServerLimits,
     take control: h2.conn.Control, take seeds: List[X],
     make: fn(take X, u64) -> Option[(ServerConfig, Router[S], S)] waits)
     -> Result[(), h2.conn.Error] waits
-pub fn serve_connection[S: shareable + send](tasks: Tasks, clock: Clock, take r: ReadHalf,
+pub fn serve_connection[S: shareable + send](tasks: Tasks, clock: Clock, err: Stderr, take r: ReadHalf,
     take w: WriteHalf, take routes: Router[S], take state: S, cfg: ServerConfig)
     -> Result[(), h2.conn.Error] waits
 ```
@@ -86,6 +86,10 @@ zero-based index and builds the configuration, router and state locally. Returni
 in `h2.conn.Control` to wait for all units and drain calls by a common deadline.
 A program that calls `serve` declares a `Cores` entry parameter. Use `--grant Cores=0`
 with `control.cores = None` or grant at least one core per dedicated unit.
+
+Both server entries take `err: Stderr`. An unhandled trap or exhausted handler
+budget still returns INTERNAL. HTTP/2 reports the kind and site to the server
+at most once per kind per second, omitting request data and failure text.
 
 A handler is a plain function and captures nothing. What it needs (a clock, `Tasks`,
 clients, its tables) arrives in `state`, as with `h2.conn.serve` and `std.http.serve`. A
@@ -174,12 +178,12 @@ gRPC's interoperability test service and its BenchmarkService written this way.
 
 ```
 ("grpc", Published(package: "hirsel.ai/grpc", major: 1, root: "sha256:…", locator: …,
-    authority: [Net, Clock, Tasks, Secret, Cores])),
+    authority: [Net, Clock, Tasks, Secret, Cores, Stderr])),
 ```
 
 `wire` and the status types reach nothing. `channel` reaches `Net`, `Clock` and `Tasks`;
 `open`, `unary` and `server_stream` reach `Clock`; `close` reaches `Tasks`.
-`serve_connection` reaches `Net`, `Clock` and `Tasks`. `serve` also reaches `Secret`
+`serve_connection` reaches `Net`, `Clock`, `Tasks` and `Stderr`. `serve` also reaches `Secret`
 for TLS and `Cores` for dedicated placement. A client-only consumer still writes the
 row above, because a binding covers every kind the package reaches.
 The consumer job audits a packed consumer against these rows exactly, with the `grpc`
