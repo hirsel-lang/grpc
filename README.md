@@ -70,13 +70,20 @@ pub fn unary_method[S](mut r: Router[S], path: String,
     h: fn(S, Bytes, Context) -> Result[Bytes, Status] waits)
 pub fn stream_method[S](mut r: Router[S], path: String,
     h: fn(S, mut ServerStream, Context) -> Result[(), Status] waits)
-pub fn serve[S: shareable + send](take listeners: List[Listener], clock: Clock, tasks: Tasks,
-    take identities: List[std.https.Identity], take r: Router[S], take state: S,
-    cfg: ServerConfig) -> Result[(), h2.conn.Error] waits
+pub fn serve[X: cross, S: shareable + send](take listeners: List[Listener], clock: Clock,
+    tasks: Tasks, take identities: List[std.https.Identity], limits: h2.conn.ServerLimits,
+    take control: h2.conn.Control, take seeds: List[X],
+    make: fn(take X, u64) -> Option[(ServerConfig, Router[S], S)] waits)
+    -> Result[(), h2.conn.Error] waits
 pub fn serve_connection[S: shareable + send](tasks: Tasks, clock: Clock, take r: ReadHalf,
     take w: WriteHalf, take routes: Router[S], take state: S, cfg: ServerConfig)
     -> Result[(), h2.conn.Error] waits
 ```
+
+Give `serve` one seed for each HTTP/2 unit. The factory receives that seed and the
+zero-based index and builds the configuration, router and state locally. Returning
+`None` aborts startup for all units. Use the capacity-one ready and stop channels
+in `h2.conn.Control` to wait for all units and drain calls by a common deadline.
 
 A handler is a plain function and captures nothing. What it needs (a clock, `Tasks`,
 clients, its tables) arrives in `state`, as with `h2.conn.serve` and `std.http.serve`. A
@@ -179,13 +186,13 @@ gRPC's interoperability test service and its BenchmarkService written this way.
 
 ```
 ("grpc", Published(package: "hirsel.ai/grpc", major: 1, root: "sha256:…", locator: …,
-    authority: [Net, Clock, Tasks, Secret])),
+    authority: [Net, Clock, Tasks, Secret, Cores])),
 ```
 
 `wire` and the status types reach nothing. `channel` reaches `Net`, `Clock` and `Tasks`;
 `open`, `unary` and `server_stream` reach `Clock`; `close` reaches `Tasks`.
-`serve_connection` reaches `Net`, `Clock` and `Tasks`. Only `serve` reaches `Secret`,
-through the `std.https.Identity` keys it is given. A client-only consumer still writes the
+`serve_connection` reaches `Net`, `Clock` and `Tasks`. `serve` also reaches `Secret`
+for TLS and `Cores` for dedicated placement. A client-only consumer still writes the
 row above, because a binding covers every kind the package reaches.
 The consumer job audits a packed consumer against these rows exactly, with the `grpc`
 policy of the shared consumer tool in hirsel-lang/testing.
