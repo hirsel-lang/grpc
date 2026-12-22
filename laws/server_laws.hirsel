@@ -4,7 +4,8 @@
 // malformed grpc-timeout answer off grpc-go (internal/transport/http2_server.go at
 // 00dd8b4: writeEarlyAbort with HTTP 400 and INTERNAL).
 type Laws: shareable + send {
-    clock: Clock
+    clock: Clock,
+    page: Bytes
 }
 
 fn echo(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
@@ -28,6 +29,18 @@ fn missing(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc
     Error(take st)
 }
 
+const SHARED_PAGE: u64 = 100000
+
+const OWNED_PAGE: u64 = 40000
+
+fn page_bytes(size: u64) -> Bytes {
+    let mut out: Bytes = list.with_capacity(size)
+    for i in 0u64 .. size {
+        list.push(mut out, int.truncate(i * 2654435761 / 65536))
+    }
+    take out
+}
+
 const HANDLER_WAKE: u64 = 60000000000
 
 fn sleeper(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] waits {
@@ -47,6 +60,20 @@ fn chat(state: Laws, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), 
             None => return Ok(()),
         }
     }
+}
+
+/// The whole shared page, which a handler's default budget cannot hold.
+fn shared_page(
+    state: Laws,
+    mut s: grpc.ServerStream,
+    ctx: grpc.Context,
+) -> Result[(), grpc.Status] waits {
+    grpc.reply(mut s, state.page)
+}
+
+/// As much of the page as fits a handler's default budget once and not twice.
+fn owned_page(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
+    Ok(clone(list.slice(state.page, 0, OWNED_PAGE)))
 }
 
 /// One reply, then a status with trailing metadata: trailers after a response head.
@@ -81,10 +108,20 @@ fn serve_one(take job: ServeJob) -> Result[(), h2.conn.Error] waits {
     grpc.unary_method(mut routes, "/law.Echo/Broken", broken)
     grpc.stream_method(mut routes, "/law.Echo/Chat", chat)
     grpc.stream_method(mut routes, "/law.Echo/OneThenAborted", one_then_aborted)
+    grpc.stream_method(mut routes, "/law.Echo/SharedPage", shared_page)
+    grpc.unary_method(mut routes, "/law.Echo/OwnedPage", owned_page)
     let mut cfg = grpc.server_config()
     cfg.message_max = message_max
     cfg.connection.task_bytes = 16777216
-    grpc.serve_connection(tasks, clock, take r, take w, take routes, Laws(clock), cfg)
+    grpc.serve_connection(
+        tasks,
+        clock,
+        take r,
+        take w,
+        take routes,
+        Laws(clock, page: page_bytes(SHARED_PAGE)),
+        cfg,
+    )
 }
 
 /// A request head: POST over http to law.test with the given path and content type,
@@ -285,7 +322,43 @@ fn ping() -> Bytes {
     own(b"\x00\x00\x00\x00\x04ping")
 }
 
+/// The request, with both of the client's windows opened by 1 MiB.
+fn page_frames(path: String) -> Bytes {
+    let head = request_head("POST", path, "application/grpc", no_extra())
+    let open = b"\x00\x10\x00\x00"
+    let mut out = raw_frame(8, 0, 0, open)
+    list.append(mut out, headers(head, false))
+    list.append(mut out, raw_frame(8, 0, 1, open))
+    list.append(mut out, data(ping(), true))
+    take out
+}
+
 // ---------------------------------------------------------------------------------------
+// A handler's budget (h2.conn.options().handler_bytes, 65,536) bounds what it holds, not
+// what it may answer with. 100,000 is 0x0186a0 and 40,000 is 0x9c40 in the message prefix.
+@test
+fn a_response_larger_than_the_handlers_room_for_a_copy_arrives_whole(
+    tasks: Tasks,
+) -> Result[(), String] waits {
+    let world = law_world(tasks)
+    let mut shared = own(b"\x00\x00\x01\x86\xa0")
+    list.append(mut shared, page_bytes(SHARED_PAGE))
+    full_response_is(
+        "a shared page",
+        exchange(tasks, world, page_frames("/law.Echo/SharedPage"), 4194304),
+        shared,
+        b"0",
+    )?
+    let mut owned = own(b"\x00\x00\x00\x9c\x40")
+    list.append(mut owned, page_bytes(OWNED_PAGE))
+    full_response_is(
+        "a page the handler built",
+        exchange(tasks, world, page_frames("/law.Echo/OwnedPage"), 4194304),
+        owned,
+        b"0",
+    )
+}
+
 @test
 fn a_unary_call_is_answered_with_head_message_and_ok_trailers(
     tasks: Tasks,

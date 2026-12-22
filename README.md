@@ -83,7 +83,9 @@ clients, its tables) arrives in `state`, as with `h2.conn.serve` and `std.http.s
 streaming handler reads requests with `receive(mut s)` and writes responses with
 `reply(mut s, message)`; its result is the call's status. A handler with one response, or one
 that knows which response is its last, gives it with `reply_last(mut s, message)`: the message
-then leaves together with the status. `unary_method` does this. `set_response_metadata` and
+then leaves together with the status. `unary_method` does this. A message can be larger than
+the handler's budget (`connection.handler_bytes`): `reply` sends it in parts that fit, while
+`reply_last` keeps a copy and is RESOURCE_EXHAUSTED when there is no room for one. `set_response_metadata` and
 `set_trailing_metadata` set the metadata of the head and of the trailers. `Context` holds
 the path, the deadline and the request's metadata.
 

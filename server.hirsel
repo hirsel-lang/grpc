@@ -176,6 +176,7 @@ fn response_head(md: List[(String, Bytes)]) -> h2.hpack.Fields {
 fn server_status(e: h2.conn.Error) -> Status {
     match e {
         Timeout => text(DeadlineExceeded, "deadline exceeded"),
+        NoRoom(_) => text(ResourceExhausted, "no room for the response message"),
         _ => text(Cancelled, "the client ended the call"),
     }
 }
@@ -258,32 +259,68 @@ fn send_head(mut s: ServerStream) -> Result[(), Status] waits {
     }
 }
 
-fn framed(message: Bytes) -> Bytes {
-    let mut out: Bytes = list.with_capacity(list.len(message) + wire.PREFIX_LEN)
+/// The longest message reply copies behind its prefix, so both leave in one DATA frame
+/// of the default size.
+const JOINED_MAX: u64 = 16384 - wire.PREFIX_LEN
+
+/// What a longer framed message leaves of the handler's budget for ending the call.
+const END_ROOM: u64 = 4096
+
+/// message behind its prefix, or None when the handler's budget has no room for the copy.
+fn framed(message: Bytes) -> Option[Bytes] {
+    let n = list.len(message)
+    let spare = if n > JOINED_MAX {
+        END_ROOM
+    } else {
+        0
+    }
+    let mut out: Bytes = list.new()
+    if let Error(_) = list.try_reserve(mut out, n + wire.PREFIX_LEN + spare) {
+        return None
+    }
     wire.put_message(message, mut out)
-    take out
+    Some(take out)
 }
 
-/// Sends one response message, after the response head if it has not gone out.
-pub fn reply(mut s: ServerStream, message: Bytes) -> Result[(), Status] waits {
-    if let Some(_) = s.last {
-        return Error(text(Internal, "a response message after the last one"))
-    }
-    send_head(mut s)?
-    match h2.conn.write(s.stream, framed(message), false) {
+fn write_reply(s: ServerStream, body: Bytes) -> Result[(), Status] waits {
+    match h2.conn.write(s.stream, body, false) {
         Ok(()) => Ok(()),
         Error(e) => Error(server_status(e)),
     }
 }
 
+/// Sends one response message, after the response head if it has not gone out. The message
+/// can be larger than the handler's budget: h2 copies it in parts that fit.
+pub fn reply(mut s: ServerStream, message: Bytes) -> Result[(), Status] waits {
+    if let Some(_) = s.last {
+        return Error(text(Internal, "a response message after the last one"))
+    }
+    send_head(mut s)?
+    if list.len(message) <= JOINED_MAX {
+        if let Some(whole) = framed(message) {
+            return write_reply(s, whole)
+        }
+    }
+    let mut prefix: Bytes = list.with_capacity(wire.PREFIX_LEN)
+    list.push(mut prefix, 0)
+    let n: u32 = int.narrow(list.len(message))
+    list.put_word_be(mut prefix, n)
+    write_reply(s, prefix)?
+    write_reply(s, message)
+}
+
 /// Gives the call's last response message, which goes out together with the status when
 /// the handler returns. A handler with one response answers faster this way than with
-/// reply. Another message after it is INTERNAL.
+/// reply. It keeps a copy until then: a message the handler's budget has no room to copy is
+/// RESOURCE_EXHAUSTED, and reply can still send it. Another message after it is INTERNAL.
 pub fn reply_last(mut s: ServerStream, message: Bytes) -> Result[(), Status] {
     if let Some(_) = s.last {
         return Error(text(Internal, "a response message after the last one"))
     }
-    s.last = Some(framed(message))
+    let Some(take whole) = framed(message) else {
+        return Error(text(ResourceExhausted, "no room to keep the last response message"))
+    }
+    s.last = Some(take whole)
     Ok(())
 }
 
@@ -457,7 +494,13 @@ fn unary_call[S](
 ) -> Result[(), Status] waits {
     let request = receive_one(mut s)?
     let response = h(state, request, ctx)?
-    reply_last(mut s, response)
+    match framed(response) {
+        Some(take whole) => {
+            s.last = Some(take whole)
+            Ok(())
+        },
+        None => reply(mut s, response),
+    }
 }
 
 /// Serves gRPC on every listener: over TLS with ALPN h2 when identities is not empty,
