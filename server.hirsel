@@ -33,7 +33,7 @@ pub opaque type ServerStream {
     request_ended: bool,
     head_sent: bool,
     /// Holds END_ROOM bytes of the handler's budget until the call ends.
-    room: Bytes,
+    room: Option[Bytes],
     /// The framed message reply_last keeps for the call's end.
     last: Option[Bytes],
     headers: List[(String, Bytes)],
@@ -187,10 +187,12 @@ fn server_status(e: h2.conn.Error) -> Status {
 /// can still send its status.
 const END_ROOM: u64 = 4096
 
-fn end_room() -> Bytes {
+fn end_room() -> Option[Bytes] {
     let mut out: Bytes = list.new()
-    let _ = list.try_reserve(mut out, END_ROOM)
-    take out
+    match list.try_reserve(mut out, END_ROOM) {
+        Ok(()) => Some(take out),
+        Error(_) => None,
+    }
 }
 
 /// The next request message, or None when the client has half-closed. A message over
@@ -205,7 +207,7 @@ pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
                 TooLarge(_),
             ) => return Error(text(ResourceExhausted, "received message larger than message_max")),
             Error(NoRoom(_)) => {
-                s.room = list.new()
+                s.room = None
                 return Error(text(ResourceExhausted, "no room for the request message"))
             },
             Error(
@@ -334,7 +336,7 @@ pub fn reply_last(mut s: ServerStream, message: Bytes) -> Result[(), Status] {
 /// Ends the call with st: trailers after a response head, a Trailers-Only response
 /// without one.
 fn end_call(mut s: ServerStream, take st: Status) waits {
-    s.room = list.new()
+    s.room = None
     let mut last = take st
     let mut all: List[(String, Bytes)] = core.replace(mut s.trailing, list.new())
     for i in 0u64 .. list.len(last.metadata) {
