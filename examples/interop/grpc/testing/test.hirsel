@@ -334,7 +334,7 @@ pub fn test_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_resp))
         empty_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.TestService/UnaryCall" {
         let _pb_call = _pb_h.unary_call
@@ -349,7 +349,7 @@ pub fn test_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(simple_response_size(_pb_resp))
         simple_response_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.TestService/CacheableUnaryCall" {
         let _pb_call = _pb_h.cacheable_unary_call
@@ -364,7 +364,7 @@ pub fn test_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(simple_response_size(_pb_resp))
         simple_response_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.TestService/StreamingOutputCall" {
         let _pb_call = _pb_h.streaming_output_call
@@ -383,7 +383,7 @@ pub fn test_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, mut _pb_s, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(streaming_input_call_response_size(_pb_resp))
         streaming_input_call_response_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.TestService/FullDuplexCall" {
         let _pb_call = _pb_h.full_duplex_call
@@ -406,7 +406,7 @@ pub fn test_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_resp))
         empty_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     Error(grpc.status(Unimplemented, "unknown method"))
 }
@@ -472,7 +472,7 @@ pub fn unimplemented_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_resp))
         empty_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     Error(grpc.status(Unimplemented, "unknown method"))
 }
@@ -546,7 +546,7 @@ pub fn reconnect_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_resp))
         empty_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.ReconnectService/Stop" {
         let _pb_call = _pb_h.stop
@@ -561,7 +561,7 @@ pub fn reconnect_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(reconnect_info_size(_pb_resp))
         reconnect_info_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     Error(grpc.status(Unimplemented, "unknown method"))
 }
@@ -655,7 +655,7 @@ pub fn load_balancer_stats_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(load_balancer_stats_response_size(_pb_resp))
         load_balancer_stats_response_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.LoadBalancerStatsService/GetClientAccumulatedStats" {
         let _pb_call = _pb_h.get_client_accumulated_stats
@@ -671,7 +671,7 @@ pub fn load_balancer_stats_service_dispatch[S](
         let mut _pb_out: Bytes = list
             .with_capacity(load_balancer_accumulated_stats_response_size(_pb_resp))
         load_balancer_accumulated_stats_response_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     Error(grpc.status(Unimplemented, "unknown method"))
 }
@@ -778,7 +778,7 @@ pub fn hook_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_resp))
         empty_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.HookService/SetReturnStatus" {
         let _pb_call = _pb_h.set_return_status
@@ -793,7 +793,7 @@ pub fn hook_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_resp))
         empty_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.HookService/ClearReturnStatus" {
         let _pb_call = _pb_h.clear_return_status
@@ -808,7 +808,7 @@ pub fn hook_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_resp))
         empty_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     Error(grpc.status(Unimplemented, "unknown method"))
 }
@@ -919,7 +919,7 @@ pub fn xds_update_health_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_resp))
         empty_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.XdsUpdateHealthService/SetNotServing" {
         let _pb_call = _pb_h.set_not_serving
@@ -934,7 +934,7 @@ pub fn xds_update_health_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_resp))
         empty_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.XdsUpdateHealthService/SendHookRequest" {
         let _pb_call = _pb_h.send_hook_request
@@ -949,7 +949,7 @@ pub fn xds_update_health_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(hook_response_size(_pb_resp))
         hook_response_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     Error(grpc.status(Unimplemented, "unknown method"))
 }
@@ -1014,7 +1014,7 @@ pub fn xds_update_client_configure_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(client_configure_response_size(_pb_resp))
         client_configure_response_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     Error(grpc.status(Unimplemented, "unknown method"))
 }

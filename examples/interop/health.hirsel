@@ -235,7 +235,7 @@ pub fn health_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(health_check_response_size(_pb_resp))
         health_check_response_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.health.v1.Health/Watch" {
         let _pb_call = _pb_h.watch

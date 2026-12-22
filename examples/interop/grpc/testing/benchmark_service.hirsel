@@ -274,7 +274,7 @@ pub fn benchmark_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, _pb_req, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(simple_response_size(_pb_resp))
         simple_response_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.BenchmarkService/StreamingCall" {
         let _pb_call = _pb_h.streaming_call
@@ -285,7 +285,7 @@ pub fn benchmark_service_dispatch[S](
         let _pb_resp = _pb_call(_pb_state, mut _pb_s, _pb_ctx)?
         let mut _pb_out: Bytes = list.with_capacity(simple_response_size(_pb_resp))
         simple_response_encode(_pb_resp, mut _pb_out)
-        return grpc.reply(mut _pb_s, _pb_out)
+        return grpc.reply_last(mut _pb_s, _pb_out)
     }
     if _pb_ctx.path == "/grpc.testing.BenchmarkService/StreamingFromServer" {
         let _pb_call = _pb_h.streaming_from_server

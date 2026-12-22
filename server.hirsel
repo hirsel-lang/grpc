@@ -32,6 +32,8 @@ pub opaque type ServerStream {
     at: u64,
     request_ended: bool,
     head_sent: bool,
+    /// The framed message reply_last keeps for the call's end.
+    last: Option[Bytes],
     headers: List[(String, Bytes)],
     trailing: List[(String, Bytes)]
 }
@@ -256,15 +258,33 @@ fn send_head(mut s: ServerStream) -> Result[(), Status] waits {
     }
 }
 
+fn framed(message: Bytes) -> Bytes {
+    let mut out: Bytes = list.with_capacity(list.len(message) + wire.PREFIX_LEN)
+    wire.put_message(message, mut out)
+    take out
+}
+
 /// Sends one response message, after the response head if it has not gone out.
 pub fn reply(mut s: ServerStream, message: Bytes) -> Result[(), Status] waits {
+    if let Some(_) = s.last {
+        return Error(text(Internal, "a response message after the last one"))
+    }
     send_head(mut s)?
-    let mut framed: Bytes = list.with_capacity(list.len(message) + wire.PREFIX_LEN)
-    wire.put_message(message, mut framed)
-    match h2.conn.write(s.stream, framed, false) {
+    match h2.conn.write(s.stream, framed(message), false) {
         Ok(()) => Ok(()),
         Error(e) => Error(server_status(e)),
     }
+}
+
+/// Gives the call's last response message, which goes out together with the status when
+/// the handler returns. A handler with one response answers faster this way than with
+/// reply. Another message after it is INTERNAL.
+pub fn reply_last(mut s: ServerStream, message: Bytes) -> Result[(), Status] {
+    if let Some(_) = s.last {
+        return Error(text(Internal, "a response message after the last one"))
+    }
+    s.last = Some(framed(message))
+    Ok(())
 }
 
 /// Ends the call with st: trailers after a response head, a Trailers-Only response
@@ -277,6 +297,15 @@ fn end_call(mut s: ServerStream, take st: Status) waits {
         list.push(mut all, (string.from(last.metadata[i].0), take value))
     }
     last.metadata = take all
+    if let Some(take message) = core.replace(mut s.last, None) {
+        let head = if s.head_sent {
+            None
+        } else {
+            Some(response_head(s.headers))
+        }
+        let _ = h2.conn.finish_with(s.stream, take head, take message, trailers(last))
+        return
+    }
     // Response metadata set before a call that sends no message still goes out first.
     if !s.head_sent && list.len(s.headers) != 0 {
         let _ = send_head(mut s)
@@ -393,6 +422,7 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
         at: 0,
         request_ended,
         head_sent: false,
+        last: None,
         headers: list.new(),
         trailing: list.new(),
     )
@@ -427,7 +457,7 @@ fn unary_call[S](
 ) -> Result[(), Status] waits {
     let request = receive_one(mut s)?
     let response = h(state, request, ctx)?
-    reply(mut s, response)
+    reply_last(mut s, response)
 }
 
 /// Serves gRPC on every listener: over TLS with ALPN h2 when identities is not empty,
