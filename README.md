@@ -95,21 +95,22 @@ It is borrowed when more than 4 KiB of the message have arrived, so a client tha
 large messages keeps no room from anyone.
 
 Large messages that arrive on one connection at the same time take turns: a call waits for its
-room until its deadline, and HTTP/2 flow control holds its sender back. While others wait, the
+room until its deadline, and HTTP/2 flow control holds its sender back. As many calls can wait
+as the server advertises streams, and small calls go on beside them. While others wait, the
 client whose message has the room has to send 64 KiB a second. Once it is 10 seconds behind, its
 call is refused, so a client that stops sending holds up its other calls for about 10 seconds.
-Eight 4 MiB calls at once on a connection that carries nothing else all get their turn. How many
-more can wait depends on what the connection holds; with the default options it is at most 14.
+A client that does not read its response at that rate loses its call in the same way.
 
 Under `serve` it comes from the budget of the task that calls `serve`, half of which can be
-lent: give that task at least 16 MiB for 4 MiB messages, and about 2.25 MiB for each
-connection from the other half. Under `serve_connection` it is what the calling task has
-beyond `connection.task_bytes`. When other connections hold all of it, a large message is
-refused with RESOURCE_EXHAUSTED; one of up to 40,000 bytes never is.
+lent: give that task at least 16 MiB for 4 MiB messages, and about 2.25 MiB for each connection
+from the three eighths that are never lent. Under `serve_connection` it is what the calling
+task has beyond `connection.task_bytes`. When other connections hold all of it, a large message
+is refused with RESOURCE_EXHAUSTED; one of up to 40,000 bytes never is.
 
 A client can start as many uploads as the server allows streams. h2 counts the flow-control
-window of each against the connection's budget, borrows what it lacks from the same half, and
-refuses a call it has no room for with REFUSED_STREAM, which clients retry.
+window of each against the connection's budget, borrows what it lacks from an eighth of that
+task's budget beside the half, or from what is free of the half, and refuses a call it has no
+room for with REFUSED_STREAM, which clients retry.
 
 Only request messages widen the budget. A handler that needs more for its own work gets it by
 raising `connection.handler_bytes`. A response can be larger than the budget: `reply` sends it

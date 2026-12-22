@@ -37,7 +37,7 @@ jobs:
         hirsel.ai/grpc@1/laws/announced_messages_that_never_come_leave_a_large_message_its_room
         hirsel.ai/grpc@1/laws/binary_metadata_is_unpadded_base64_and_reads_either_form
         hirsel.ai/grpc@1/laws/caller_metadata_is_checked
-        hirsel.ai/grpc@1/laws/eight_large_calls_at_once_on_one_connection_all_finish
+        hirsel.ai/grpc@1/laws/sixteen_large_calls_at_once_on_one_connection_all_finish
         hirsel.ai/grpc@1/laws/goaway_below_the_stream_is_unavailable
         hirsel.ai/grpc@1/laws/grpc_message_is_percent_coded_as_grpc_go_does
         hirsel.ai/grpc@1/laws/grpc_status_is_authoritative_and_a_clean_end_without_it_is_internal

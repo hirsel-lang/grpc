@@ -963,12 +963,12 @@ fn a_call_waits_for_its_connections_room_while_another_ones_calls_go_on(
     Ok(())
 }
 
-/// Sends /law.Large/Decoded the page on each of eight streams of one connection at once, a
+/// Sends /law.Large/Decoded the page on each of count streams of one connection at once, a
 /// frame of each in turn as far as the windows go, but only the first MiB on stream stalled.
 /// Returns the last byte of each grpc-status, in stream order.
-fn eight_at_once(l: Large, page: Bytes, stalled: u32) -> Result[Bytes, String] waits {
+fn calls_at_once(l: Large, count: u32, page: Bytes, stalled: u32) -> Result[Bytes, String] waits {
     let Ok(take socket) = host.connect(l.world.net, l.addr, Never) else {
-        return Error("the client of eight calls could not connect")
+        return Error("the uploading client could not connect")
     }
     let (take r, take w) = net.split(take socket)
     let mut reader = take r
@@ -981,21 +981,21 @@ fn eight_at_once(l: Large, page: Bytes, stalled: u32) -> Result[Bytes, String] w
     let mut sent: List[u64] = list.new()
     let mut windows: List[u64] = list.new()
     let mut statuses: Bytes = list.new()
-    for i in 0u32 .. 8 {
+    for i in 0u32 .. count {
         list.append(mut start, raw_frame(HEADERS, 4, 2 * i + 1, head))
         list.push(mut sent, 0)
         list.push(mut windows, 65535)
         list.push(mut statuses, 0)
     }
     if let Error(_) = write_all(mut writer, start, Never) {
-        return Error("the client of eight calls could not write")
+        return Error("the uploading client could not write")
     }
     let mut d = h2.hpack.decoder(4096)
     let mut window: u64 = 65535
     let mut answered: u64 = 0
-    while answered < 8 {
+    while answered < int.widen(count) {
         let mut wrote = false
-        for i in 0u64 .. 8 {
+        for i in 0u64 .. int.widen(count) {
             let stream: u32 = 2 * int.truncate(i) + 1
             let end = if stream == stalled {
                 MIB
@@ -1015,7 +1015,7 @@ fn eight_at_once(l: Large, page: Bytes, stalled: u32) -> Result[Bytes, String] w
             }
             let frame = raw_frame(DATA, last, stream, list.slice(body, sent[i], to))
             if let Error(_) = write_all(mut writer, frame, Never) {
-                return Error("the connection of eight calls ended")
+                return Error("the uploading connection ended")
             }
             sent[i] = to
             windows[i] -= n
@@ -1026,10 +1026,10 @@ fn eight_at_once(l: Large, page: Bytes, stalled: u32) -> Result[Bytes, String] w
             continue
         }
         let Ok(take f) = read_frame(mut reader, l.world.clock) else {
-            return Error("the connection of eight calls ended")
+            return Error("the uploading connection ended")
         }
         if f.kind == GOAWAY {
-            return Error("GOAWAY on the connection of eight calls")
+            return Error("GOAWAY on the uploading connection")
         }
         if f.kind == 8 {
             let more: u32 = list.word_be(f.payload, 0)
@@ -1059,18 +1059,18 @@ fn eight_at_once(l: Large, page: Bytes, stalled: u32) -> Result[Bytes, String] w
 
 // Room for one 4 MiB message at a time: calls that half receive theirs would wait forever.
 @test
-fn eight_large_calls_at_once_on_one_connection_all_finish(
+fn sixteen_large_calls_at_once_on_one_connection_all_finish(
     tasks: Tasks,
 ) -> Result[(), String] waits {
     let l = start_large(tasks, 16 * MIB)?
     let begun = host.mono_ns(l.world.clock)
-    let got = eight_at_once(l, page_bytes(4 * MIB), 0)?
-    if got != b"00000000" {
-        return fail("eight calls", result.unwrap(string.from_utf8(got)))
+    let got = calls_at_once(l, 16, page_bytes(4 * MIB), 0)?
+    if got != b"0000000000000000" {
+        return fail("sixteen calls", result.unwrap(string.from_utf8(got)))
     }
     // The simulated clock moves only while everyone waits for it.
     if host.mono_ns(l.world.clock) != begun {
-        return fail("eight calls", "one waited for a timer, not for its turn")
+        return fail("sixteen calls", "one waited for a timer, not for its turn")
     }
     stop_large(take l)
     Ok(())
@@ -1082,7 +1082,7 @@ fn eight_large_calls_at_once_on_one_connection_all_finish(
 fn a_sender_that_stops_loses_the_room_others_wait_for(tasks: Tasks) -> Result[(), String] waits {
     let l = start_large(tasks, 16 * MIB)?
     let begun = host.mono_ns(l.world.clock)
-    let got = eight_at_once(l, page_bytes(4 * MIB), 5)?
+    let got = calls_at_once(l, 8, page_bytes(4 * MIB), 5)?
     if got != b"00800000" {
         return fail("a sender that stops", result.unwrap(string.from_utf8(got)))
     }
