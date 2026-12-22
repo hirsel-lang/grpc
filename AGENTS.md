@@ -3,7 +3,7 @@
 - Write "Hirsel" in prose. Commits use the maintainer's identity only and carry no AI
   attribution or trailers.
 - Check every change with `hirsel test . --all --frozen --grant Tasks`. CI
-  (`.github/workflows/laws.yml`) runs the laws on Direct, audits a packed consumer with the
+  (`.github/workflows/laws.yml`) runs the laws, audits a packed consumer with the
   shared consumer tool, then installs grpc-go, tonic and grpcurl at their pins and runs
   `tools/interop`.
 - grpc sits on `hirsel.ai/h2`. Keepalive PINGs, PING-abuse strikes, the stream deadline,
