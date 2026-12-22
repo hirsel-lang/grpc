@@ -32,6 +32,8 @@ pub opaque type ServerStream {
     at: u64,
     request_ended: bool,
     head_sent: bool,
+    /// Holds END_ROOM bytes of the handler's budget until the call ends.
+    room: Bytes,
     /// The framed message reply_last keeps for the call's end.
     last: Option[Bytes],
     headers: List[(String, Bytes)],
@@ -181,9 +183,19 @@ fn server_status(e: h2.conn.Error) -> Status {
     }
 }
 
+/// What a call keeps back of the handler's budget, so that a handler that has used the rest
+/// can still send its status.
+const END_ROOM: u64 = 4096
+
+fn end_room() -> Bytes {
+    let mut out: Bytes = list.new()
+    let _ = list.try_reserve(mut out, END_ROOM)
+    take out
+}
+
 /// The next request message, or None when the client has half-closed. A message over
-/// the server's message_max is RESOURCE_EXHAUSTED before its payload is read, and a
-/// compressed one UNIMPLEMENTED.
+/// the server's message_max, or one the handler's budget has no room for, is
+/// RESOURCE_EXHAUSTED before its payload is read, and a compressed one UNIMPLEMENTED.
 pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
     loop {
         match wire.feed(mut s.deframer, s.data, mut s.at) {
@@ -192,6 +204,10 @@ pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
             Error(
                 TooLarge(_),
             ) => return Error(text(ResourceExhausted, "received message larger than message_max")),
+            Error(NoRoom(_)) => {
+                s.room = list.new()
+                return Error(text(ResourceExhausted, "no room for the request message"))
+            },
             Error(
                 Compressed,
             ) => return Error(text(
@@ -263,19 +279,10 @@ fn send_head(mut s: ServerStream) -> Result[(), Status] waits {
 /// of the default size.
 const JOINED_MAX: u64 = 16384 - wire.PREFIX_LEN
 
-/// What a longer framed message leaves of the handler's budget for ending the call.
-const END_ROOM: u64 = 4096
-
 /// message behind its prefix, or None when the handler's budget has no room for the copy.
 fn framed(message: Bytes) -> Option[Bytes] {
-    let n = list.len(message)
-    let spare = if n > JOINED_MAX {
-        END_ROOM
-    } else {
-        0
-    }
     let mut out: Bytes = list.new()
-    if let Error(_) = list.try_reserve(mut out, n + wire.PREFIX_LEN + spare) {
+    if let Error(_) = list.try_reserve(mut out, list.len(message) + wire.PREFIX_LEN) {
         return None
     }
     wire.put_message(message, mut out)
@@ -327,6 +334,7 @@ pub fn reply_last(mut s: ServerStream, message: Bytes) -> Result[(), Status] {
 /// Ends the call with st: trailers after a response head, a Trailers-Only response
 /// without one.
 fn end_call(mut s: ServerStream, take st: Status) waits {
+    s.room = list.new()
     let mut last = take st
     let mut all: List[(String, Bytes)] = core.replace(mut s.trailing, list.new())
     for i in 0u64 .. list.len(last.metadata) {
@@ -459,6 +467,7 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
         at: 0,
         request_ended,
         head_sent: false,
+        room: end_room(),
         last: None,
         headers: list.new(),
         trailing: list.new(),

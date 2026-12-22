@@ -7,7 +7,8 @@ type LawLink: send {
     tasks: Tasks,
     net: Net,
     clock: Clock,
-    plan: std.sim.world.Plan
+    plan: std.sim.world.Plan,
+    config: std.sim.net.Config
 }
 
 fn law_clock(take initial: std.sim.world.World) waits {
@@ -16,12 +17,9 @@ fn law_clock(take initial: std.sim.world.World) waits {
 }
 
 fn law_network(take link: LawLink) waits {
-    let LawLink(port: take port, tasks, net, clock, plan: take initial) = take link
+    let LawLink(port: take port, tasks, net, clock, plan: take initial, config) = take link
     let mut plan = take initial
-    let mut network = std
-        .sim
-        .net
-        .new(std.sim.net.Config(queue_bytes: 16, fragment_bytes: 3, latency_ns: 0))
+    let mut network = std.sim.net.new(config)
     std.sim.net.set_source(mut network, V4(127, 0, 0, 1))
     let _ = std.sim.net.serve(tasks, net, network, mut plan, clock, take port)
 }
@@ -33,7 +31,17 @@ type LawWorld {
     link: Task[()]
 }
 
+/// A network that cuts every write into three-byte fragments.
 fn law_world(tasks: Tasks) -> LawWorld {
+    law_world_on(tasks, std.sim.net.Config(queue_bytes: 16, fragment_bytes: 3, latency_ns: 0))
+}
+
+/// A network with an Ethernet segment's fragments, for laws about many large messages.
+fn wide_law_world(tasks: Tasks) -> LawWorld {
+    law_world_on(tasks, std.sim.net.Config(queue_bytes: 65536, fragment_bytes: 1460, latency_ns: 0))
+}
+
+fn law_world_on(tasks: Tasks, config: std.sim.net.Config) -> LawWorld {
     let (take initial, clock) = std.sim.world.new(7, 0, 0)
     let mut world = take initial
     let plan = std.sim.world.detach(mut world)
@@ -42,7 +50,7 @@ fn law_world(tasks: Tasks) -> LawWorld {
     let link = task.spawn(
         tasks,
         bytes 4194304,
-        LawLink(port: take port, tasks, net: n, clock, plan: take plan),
+        LawLink(port: take port, tasks, net: n, clock, plan: take plan, config),
         law_network,
     )
     LawWorld(clock, net: n, ticker: take ticker, link: take link)

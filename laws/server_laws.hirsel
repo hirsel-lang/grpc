@@ -76,6 +76,39 @@ fn owned_page(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, g
     Ok(clone(list.slice(state.page, 0, OWNED_PAGE)))
 }
 
+fn put_u32(mut out: Bytes, n: u64) {
+    let word: u32 = int.narrow(n)
+    list.put_word_be(mut out, word)
+}
+
+/// The length and the last byte of the request.
+fn measure(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
+    let n = list.len(request)
+    let mut out: Bytes = list.new()
+    put_u32(mut out, n)
+    list.push(mut out, request[n - 1])
+    Ok(take out)
+}
+
+/// The first bytes of the page, as many as the request's four bytes say.
+fn part_page(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
+    let n: u32 = list.word_be(request, 0)
+    Ok(clone(list.slice(state.page, 0, int.widen(n))))
+}
+
+/// Keeps every request message until the client half-closes.
+fn hoard(
+    state: Laws,
+    mut s: grpc.ServerStream,
+    ctx: grpc.Context,
+) -> Result[(), grpc.Status] waits {
+    let mut held: List[Bytes] = list.new()
+    while let Some(take m) = grpc.receive(mut s)? {
+        list.push(mut held, take m)
+    }
+    Ok(())
+}
+
 /// One reply, then a status with trailing metadata: trailers after a response head.
 fn one_then_aborted(
     state: Laws,
@@ -110,6 +143,9 @@ fn serve_one(take job: ServeJob) -> Result[(), h2.conn.Error] waits {
     grpc.stream_method(mut routes, "/law.Echo/OneThenAborted", one_then_aborted)
     grpc.stream_method(mut routes, "/law.Echo/SharedPage", shared_page)
     grpc.unary_method(mut routes, "/law.Echo/OwnedPage", owned_page)
+    grpc.unary_method(mut routes, "/law.Echo/Measure", measure)
+    grpc.unary_method(mut routes, "/law.Echo/PartPage", part_page)
+    grpc.stream_method(mut routes, "/law.Echo/Hoard", hoard)
     let mut cfg = grpc.server_config()
     cfg.message_max = message_max
     cfg.connection.task_bytes = 16777216
@@ -357,6 +393,112 @@ fn a_response_larger_than_the_handlers_room_for_a_copy_arrives_whole(
         owned,
         b"0",
     )
+}
+
+fn message(payload: Bytes) -> Bytes {
+    let mut out = own(b"\x00")
+    put_u32(mut out, list.len(payload))
+    list.append(mut out, payload)
+    take out
+}
+
+/// HEADERS for stream 1, then body in DATA frames of at most 16,384 bytes, END_STREAM on
+/// the last.
+fn body_frames(path: String, body: Bytes) -> Bytes {
+    let mut out = headers(request_head("POST", path, "application/grpc", no_extra()), false)
+    let end = list.len(body)
+    let mut at: u64 = 0
+    while at < end {
+        let to = std.order.min(end, at + 16384)
+        list.append(mut out, data(list.slice(body, at, to), to == end))
+        at = to
+    }
+    take out
+}
+
+fn sized(label: String, n: u64) -> String {
+    let mut out = string.from(label)
+    string.push(mut out, " of ")
+    std.string.push_uint(mut out, n, 10, 0, '0')
+    string.push(mut out, " bytes")
+    take out
+}
+
+// The same 65,536 bytes hold the request. A message the handler has no room for is the
+// client's RESOURCE_EXHAUSTED (8), and INTERNAL (13) is left for handlers that fail.
+@test
+fn a_request_the_handler_has_no_room_for_is_resource_exhausted(
+    tasks: Tasks,
+) -> Result[(), String] waits {
+    let world = wide_law_world(tasks)
+    // Refused by its declared length, though message_max allows it: no payload byte came,
+    // and a server that waited for one would say the request was cut (13).
+    let head = request_head("POST", "/law.Echo/Measure", "application/grpc", no_extra())
+    let declared = join(headers(head, false), data(b"\x00\x00\x01\x86\xa0", true), none())
+    trailers_only_is("a declared length", exchange(tasks, world, declared, 4194304), b"200", b"8")?
+    // Every size up to the client's first 65,535-byte window arrives whole or is refused,
+    // 40,000 bytes arrive, and nothing larger than a refused message arrives.
+    let mut refused = false
+    let mut n: u64 = 40000
+    while n <= 65530 {
+        let label = sized("a request", n)
+        let page = page_bytes(n)
+        let got = exchange(tasks, world, body_frames("/law.Echo/Measure", message(page)), 4194304)
+        let full = match got {
+            Ok(r) => list.len(r.heads) == 2,
+            Error(_) => false,
+        }
+        if full && !refused {
+            let mut want: Bytes = list.new()
+            put_u32(mut want, n)
+            list.push(mut want, page[n - 1])
+            full_response_is(label, got, message(want), b"0")?
+        } else {
+            if n == 40000 {
+                return fail(label, "did not arrive")
+            }
+            trailers_only_is(label, got, b"200", b"8")?
+            refused = true
+        }
+        n += 370
+    }
+    Ok(())
+}
+
+// A handler that has used nearly all of its budget still ends with the status it earned.
+@test
+fn a_handler_that_has_used_its_room_still_sends_its_status(
+    tasks: Tasks,
+) -> Result[(), String] waits {
+    let world = wide_law_world(tasks)
+    // Small messages the handler keeps until the next one does not fit.
+    let mut many: Bytes = list.new()
+    for _ in 0u64 .. 652 {
+        list.append(mut many, message(page_bytes(95)))
+    }
+    trailers_only_is(
+        "messages the handler keeps",
+        exchange(tasks, world, body_frames("/law.Echo/Hoard", many), 4194304),
+        b"200",
+        b"8",
+    )?
+    // Responses around the size that fits the handler's budget twice.
+    let mut n: u64 = 28000
+    while n <= 34000 {
+        let mut ask: Bytes = list.new()
+        put_u32(mut ask, n)
+        let mut frames = raw_frame(8, 0, 0, b"\x00\x10\x00\x00")
+        list.append(mut frames, body_frames("/law.Echo/PartPage", message(ask)))
+        list.append(mut frames, raw_frame(8, 0, 1, b"\x00\x10\x00\x00"))
+        full_response_is(
+            sized("a response", n),
+            exchange(tasks, world, frames, 4194304),
+            message(page_bytes(n)),
+            b"0",
+        )?
+        n += 120
+    }
+    Ok(())
 }
 
 @test

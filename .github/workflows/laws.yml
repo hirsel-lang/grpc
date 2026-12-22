@@ -24,7 +24,9 @@ jobs:
         . --grant Tasks
       required: |
         hirsel.ai/grpc@1/laws/a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes
+        hirsel.ai/grpc@1/laws/a_handler_that_has_used_its_room_still_sends_its_status
         hirsel.ai/grpc@1/laws/a_handlers_status_text_and_metadata_are_encoded_and_its_failure_is_hidden
+        hirsel.ai/grpc@1/laws/a_request_the_handler_has_no_room_for_is_resource_exhausted
         hirsel.ai/grpc@1/laws/a_response_larger_than_the_handlers_room_for_a_copy_arrives_whole
         hirsel.ai/grpc@1/laws/a_stream_reset_maps_by_its_code_at_every_point_of_a_call
         hirsel.ai/grpc@1/laws/a_unary_call_is_answered_with_head_message_and_ok_trailers

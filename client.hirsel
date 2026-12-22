@@ -379,6 +379,10 @@ fn pull(mut s: ClientStream) -> Result[Option[Bytes], Status] waits {
                 end_with(mut s, text(ResourceExhausted, "received message larger than message_max"))
                 continue
             },
+            Error(NoRoom(_)) => {
+                end_with(mut s, text(ResourceExhausted, "no room for the received message"))
+                continue
+            },
             Error(Compressed) => {
                 end_with(mut s, text(Internal, "compressed message without a negotiated encoding"))
                 continue

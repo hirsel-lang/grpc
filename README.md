@@ -104,6 +104,7 @@ What the server refuses, and how:
 | malformed `grpc-timeout` | HTTP 400 with INTERNAL, as grpc-go answers |
 | unary method given no request or more than one | UNIMPLEMENTED |
 | message over `ServerConfig.message_max` | RESOURCE_EXHAUSTED, from the prefix |
+| message the handler's budget has no room for | RESOURCE_EXHAUSTED, from the prefix |
 | message with the compressed flag | UNIMPLEMENTED |
 | request cut inside a message | INTERNAL |
 | status metadata that breaks the rules | INTERNAL |
