@@ -2,14 +2,17 @@
 # The gRPC interop law: the standard interop test cases (grpc/doc/interop-test-descriptions.md)
 # between examples/interop and grpc-go and tonic, in both directions, over cleartext and TLS;
 # grpcurl against the health and test services; and the answer to a malformed grpc-timeout
-# compared with grpc-go's. Prints one line per row and fails if any row failed.
+# compared with grpc-go's. grpc-go's benchmark client then drives BenchmarkService on the Hirsel
+# and grpc-go servers with one payload and concurrency; its rates are printed, never judged.
+# Prints one line per row and fails if any row failed.
 # Needs hirsel, curl and openssl on PATH, and the peers named by GO_CLIENT, GO_SERVER (grpc-go
-# interop/client and interop/server), TONIC (a tonic checkout with interop built), GRPCURL and
+# interop/client and interop/server), BENCH_CLIENT, BENCH_SERVER (its benchmark/client and
+# benchmark/server), TONIC (a tonic checkout with interop built), GRPCURL and
 # PROTO (a hirsel-lang/proto checkout, whose runtime the generated code is built against), and
 # HIRSEL_PACKAGE_STORE (a store holding the locked libraries of both).
 set -Euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-: "${GO_CLIENT:?}" "${GO_SERVER:?}" "${TONIC:?}" "${GRPCURL:?}" "${PROTO:?}" "${HIRSEL_PACKAGE_STORE:?}"
+: "${GO_CLIENT:?}" "${GO_SERVER:?}" "${BENCH_CLIENT:?}" "${BENCH_SERVER:?}" "${TONIC:?}" "${GRPCURL:?}" "${PROTO:?}" "${HIRSEL_PACKAGE_STORE:?}"
 store=$HIRSEL_PACKAGE_STORE
 tonic_bin=${TONIC_BIN:-$TONIC/target/debug}
 scratch=$(mktemp -d)
@@ -83,6 +86,8 @@ start clear "$scratch/grpc-serve" serve clear
 clear=$port
 start tls "$scratch/grpc-serve" serve tls
 tls=$port
+start bench "$scratch/grpc-serve" serve bench
+bench=$port
 set +e
 
 go_cases="empty_unary large_unary client_streaming server_streaming ping_pong empty_stream
@@ -194,4 +199,36 @@ if [[ -n $theirs && $ours == "$theirs" ]]; then
 else
     row FAIL "malformed grpc-timeout: Hirsel answered '$ours', grpc-go '$theirs'"
 fi
+
+# BenchmarkService. The benchmark client never looks at an answer, so grpcurl checks them first.
+peer $((plain + 4)) "$run" "$BENCH_SERVER" "-port=$((plain + 4))" -test_name=server
+one='{"payload":{"body":"AAAA"}}' two='{"payload":{"body":"AA=="}}'
+benchmark() { # benchmark <server> <port>
+    local server=$1 port=$2 type got
+    for type in unary streaming; do
+        if [[ $type == unary ]]; then
+            got=$("$GRPCURL" -plaintext -import-path "$schemas" -proto grpc/testing/benchmark_service.proto \
+                -d '{"response_size": 3}' "127.0.0.1:$port" grpc.testing.BenchmarkService/UnaryCall 2>&1 | tr -d ' \n')
+            [[ $got == "$one" ]]
+        else
+            got=$("$GRPCURL" -plaintext -import-path "$schemas" -proto grpc/testing/benchmark_service.proto \
+                -d '{"response_size": 3}{"response_size": 1}' "127.0.0.1:$port" \
+                grpc.testing.BenchmarkService/StreamingCall 2>&1 | tr -d ' \n')
+            [[ $got == "$one$two" ]]
+        fi || {
+            row FAIL "BenchmarkService $type on the $server server answered $got"
+            continue
+        }
+        if timeout 60 "$BENCH_CLIENT" "-port=$port" "-rpc_type=$type" -c=2 -r=8 -req=1024 -resp=1024 \
+            -w=1 -d=3 "-test_name=$server-$type" > "$run/bench.log" 2>&1; then
+            row pass "BenchmarkService $type on the $server server: 2 connections of 8 calls, 1024 bytes each way"
+            printf 'seen | %s %s: %s\n' "$server" "$type" "$(grep -E '^(qps|Latency)' "$run/bench.log" | tr '\n' ' ')"
+        else
+            row FAIL "BenchmarkService $type on the $server server"
+            tail -n 5 "$run/bench.log" >&2
+        fi
+    done
+}
+benchmark Hirsel "$bench"
+benchmark grpc-go $((plain + 4))
 exit "$failed"

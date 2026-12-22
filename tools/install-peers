@@ -15,6 +15,9 @@ dir=$PWD
     GOBIN=$dir/bin GOFLAGS=-buildvcs=false go install \
         "google.golang.org/grpc/interop/client@$GRPC_GO" \
         "google.golang.org/grpc/interop/server@$GRPC_GO"
+    GOBIN=$dir/bench GOFLAGS=-buildvcs=false go install \
+        "google.golang.org/grpc/benchmark/client@$GRPC_GO" \
+        "google.golang.org/grpc/benchmark/server@$GRPC_GO"
     GOBIN=$dir/bin go install "github.com/fullstorydev/grpcurl/cmd/grpcurl@$GRPCURL_VERSION"
 
     curl --proto '=https' --tlsv1.2 -fsSLo protoc.zip \
@@ -39,4 +42,5 @@ dir=$PWD
     mv "$proto/protoc_gen/.peer-plugin" "$dir/bin/protoc-gen-hirsel"
 } >&2
 printf '%s\n' "GO_CLIENT=$dir/bin/client" "GO_SERVER=$dir/bin/server" "GRPCURL=$dir/bin/grpcurl" \
+    "BENCH_CLIENT=$dir/bench/client" "BENCH_SERVER=$dir/bench/server" \
     "TONIC=$dir/tonic" "PROTO=$proto" "PROTOC=$dir/protoc/bin/protoc" "PROTOC_GEN_HIRSEL=$dir/bin/protoc-gen-hirsel"

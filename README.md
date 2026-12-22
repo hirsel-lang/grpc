@@ -154,8 +154,8 @@ grpc_health_v1.health_register(mut routes, health)
 
 A router is `shareable`, so it cannot hold a record of typed handlers; the function between
 `register` and `dispatch` is what carries them. It is also where a service reads metadata
-or checks the caller before any method runs. `examples/interop` has the health service and
-gRPC's interoperability test service written this way.
+or checks the caller before any method runs. `examples/interop` has the health service,
+gRPC's interoperability test service and its BenchmarkService written this way.
 
 ## Capability row
 
@@ -193,4 +193,6 @@ point of a call, deadlines at an exact virtual instant, PING abuse and a rapid-r
 `tools/interop` runs gRPC's interoperability test cases between `examples/interop` and
 grpc-go and tonic, in both directions, over cleartext and TLS. It also calls the health
 and test services with grpcurl, and compares the answer to a malformed `grpc-timeout` with
-grpc-go's on the wire. It prints one row per case.
+grpc-go's on the wire. Last, grpc-go's benchmark client calls BenchmarkService, unary and
+streaming, on the Hirsel and grpc-go servers: 2 connections of 8 calls, 1024 bytes each way.
+It prints one row per case, and the benchmark rates as `seen` lines that judge nothing.

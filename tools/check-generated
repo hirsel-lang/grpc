@@ -10,11 +10,12 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 "$protoc" -I "$example/schemas" "--plugin=protoc-gen-hirsel=$plugin" "--hirsel_out=$scratch" \
     --hirsel_opt=grpc health.proto grpc/testing/empty.proto grpc/testing/messages.proto \
-    grpc/testing/test.proto
+    grpc/testing/test.proto grpc/testing/benchmark_service.proto
 if [[ ${3:-} == --write ]]; then
     cp -r "$scratch/." "$example/"
     exit 0
 fi
-for file in health.hirsel grpc/testing/empty.hirsel grpc/testing/messages.hirsel grpc/testing/test.hirsel; do
+for file in health.hirsel grpc/testing/empty.hirsel grpc/testing/messages.hirsel grpc/testing/test.hirsel \
+    grpc/testing/benchmark_service.hirsel; do
     diff -u "$example/$file" "$scratch/$file"
 done

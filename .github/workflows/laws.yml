@@ -23,9 +23,26 @@ jobs:
       tests: |
         . --grant Tasks
       required: |
-        hirsel.ai/grpc@1/laws/grpc_timeout_reads_as_grpc_go_does
+        hirsel.ai/grpc@1/laws/a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes
+        hirsel.ai/grpc@1/laws/a_handlers_status_text_and_metadata_are_encoded_and_its_failure_is_hidden
+        hirsel.ai/grpc@1/laws/a_stream_reset_maps_by_its_code_at_every_point_of_a_call
+        hirsel.ai/grpc@1/laws/a_unary_call_is_answered_with_head_message_and_ok_trailers
+        hirsel.ai/grpc@1/laws/an_http_status_without_grpc_status_maps_by_the_table
+        hirsel.ai/grpc@1/laws/binary_metadata_is_unpadded_base64_and_reads_either_form
+        hirsel.ai/grpc@1/laws/caller_metadata_is_checked
+        hirsel.ai/grpc@1/laws/goaway_below_the_stream_is_unavailable
+        hirsel.ai/grpc@1/laws/grpc_message_is_percent_coded_as_grpc_go_does
         hirsel.ai/grpc@1/laws/grpc_status_is_authoritative_and_a_clean_end_without_it_is_internal
+        hirsel.ai/grpc@1/laws/grpc_timeout_ends_the_call_with_deadline_exceeded_at_the_deadline
+        hirsel.ai/grpc@1/laws/grpc_timeout_reads_as_grpc_go_does
+        hirsel.ai/grpc@1/laws/grpc_timeout_writes_at_most_eight_digits_rounded_up
+        hirsel.ai/grpc@1/laws/messages_survive_every_data_boundary
+        hirsel.ai/grpc@1/laws/oversized_and_compressed_messages_are_refused_at_the_prefix
+        hirsel.ai/grpc@1/laws/ping_abuse_and_a_reset_flood_end_the_connection_calm
+        hirsel.ai/grpc@1/laws/put_message_writes_the_prefix
+        hirsel.ai/grpc@1/laws/refusals_reset_the_stream_and_bad_metadata_opens_none
         hirsel.ai/grpc@1/laws/requests_the_protocol_refuses_get_the_protocols_answers
+        hirsel.ai/grpc@1/laws/status_text_and_metadata_cross_the_wire_decoded
       floors: '{". --grant Tasks": 20}'
 
   consumer:
@@ -96,3 +113,11 @@ jobs:
         run: |
           set -o pipefail
           tools/interop | tee "$GITHUB_STEP_SUMMARY"
+      # Prebuilt peers for timed runs, so no other machine has to build them.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grpc-go-peers
+          path: |
+            ${{ runner.temp }}/peers/bin/grpcurl
+            ${{ runner.temp }}/peers/bench
+          retention-days: 30

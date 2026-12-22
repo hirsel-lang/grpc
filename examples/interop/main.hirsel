@@ -1,8 +1,9 @@
 // The gRPC interoperability test service and client (grpc/doc/interop-test-descriptions.md)
-// and the health service, over the generated stubs in this directory.
-// argv: serve clear | serve tls | call <port> clear <cases> | call <port> tls <name> <roots.pem> <cases>
+// the health service, and BenchmarkService, over the generated stubs in this directory.
+// argv: serve clear | serve tls | serve bench | call <port> clear <cases> | call <port> tls <name> <roots.pem> <cases>
 //   serve  listens on 127.0.0.1 and prints the port. tls mints a CA, writes ca.pem, and
-//          serves one identity for 127.0.0.1 and localhost.
+//          serves one identity for 127.0.0.1 and localhost. bench is clear with the
+//          package's default budgets, for BenchmarkService.
 //   call   runs the comma-separated test cases against a server and prints one line each.
 type App: shareable + send {
     clock: Clock
@@ -167,6 +168,64 @@ fn test_service(
     )
 }
 
+fn benchmark_unary(
+    app: App,
+    req: grpc_testing.SimpleRequest,
+    ctx: grpc.Context,
+) -> Result[grpc_testing.SimpleResponse, grpc.Status] {
+    let mut resp = grpc_testing.simple_response()
+    resp.payload = payload_of(req.response_size)
+    Ok(take resp)
+}
+
+fn benchmark_streaming(
+    app: App,
+    mut s: grpc.ServerStream,
+    ctx: grpc.Context,
+) -> Result[(), grpc.Status] waits {
+    while let Some(req) = grpc_testing.benchmark_service_streaming_call_receive(mut s)? {
+        grpc_testing.benchmark_service_streaming_call_reply(mut s, benchmark_unary(app, req, ctx)?)?
+    }
+    Ok(())
+}
+
+fn no_benchmark_request(
+    app: App,
+    mut s: grpc.ServerStream,
+    ctx: grpc.Context,
+) -> Result[grpc_testing.SimpleResponse, grpc.Status] {
+    Error(unimplemented())
+}
+
+fn no_benchmark_reply(
+    app: App,
+    req: grpc_testing.SimpleRequest,
+    mut s: grpc.ServerStream,
+    ctx: grpc.Context,
+) -> Result[(), grpc.Status] {
+    Error(unimplemented())
+}
+
+/// The two methods grpc-go's own benchmark server implements.
+fn benchmark(
+    app: App,
+    mut s: grpc.ServerStream,
+    ctx: grpc.Context,
+) -> Result[(), grpc.Status] waits {
+    grpc_testing.benchmark_service_dispatch(
+        grpc_testing.BenchmarkServiceHandlers(
+            unary_call: benchmark_unary,
+            streaming_call: benchmark_streaming,
+            streaming_from_client: no_benchmark_request,
+            streaming_from_server: no_benchmark_reply,
+            streaming_both_ways: no_stream,
+        ),
+        app,
+        mut s,
+        ctx,
+    )
+}
+
 fn serving(known: bool) -> grpc_health_v1.HealthCheckResponse {
     let mut resp = grpc_health_v1.health_check_response()
     resp.status = if known {
@@ -232,8 +291,9 @@ fn serve(
     d: Dir,
     r: Random,
     out: Stdout,
-    tls: bool,
+    mode: String,
 ) -> Result[(), Exit] waits {
+    let tls = mode == "tls"
     let mut identities: List[std.https.Identity] = list.new()
     if tls {
         let now = host.wall_ms(c) / 1000 * 1000
@@ -265,11 +325,14 @@ fn serve(
     result.unwrap(stdout.write(out, line))
     let mut routes: grpc.Router[App] = grpc.router()
     grpc_testing.test_service_register(mut routes, test_service)
+    grpc_testing.benchmark_service_register(mut routes, benchmark)
     grpc_health_v1.health_register(mut routes, health)
-    // The large_unary case moves a 271828-byte request and a 314159-byte response.
     let mut cfg = grpc.server_config()
-    cfg.connection.task_bytes = 16777216
-    cfg.connection.handler_bytes = 4194304
+    if mode != "bench" {
+        // The large_unary case moves a 271828-byte request and a 314159-byte response.
+        cfg.connection.task_bytes = 16777216
+        cfg.connection.handler_bytes = 4194304
+    }
     match grpc.serve(take listeners, c, tasks, take identities, take routes, App(clock: c), cfg) {
         Ok(()) => Ok(()),
         Error(_) => Error(Exit(status: 1)),
@@ -713,7 +776,7 @@ pub fn main(
     argv: Args,
 ) -> Result[(), Exit] waits {
     if arg(argv, 0) == "serve" {
-        return serve(n, c, tasks, d, r, out, arg(argv, 1) == "tls")
+        return serve(n, c, tasks, d, r, out, arg(argv, 1))
     }
     call(n, c, tasks, d, out, argv)
 }
