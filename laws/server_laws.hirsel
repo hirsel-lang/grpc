@@ -217,9 +217,10 @@ fn exchange(
     ) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0), 1) else {
         return Error("the law listener could not listen")
     }
+    // As much as the connection's own task_bytes: no room is left to widen a handler with.
     let server = task.spawn(
         tasks,
-        bytes 33554432,
+        bytes 16777216,
         ServeJob(listener: take listener, clock: world.clock, tasks, message_max),
         serve_one,
     )
@@ -789,5 +790,219 @@ fn ping_abuse_and_a_reset_flood_end_the_connection_calm(tasks: Tasks) -> Result[
     if host.mono_ns(world.clock) >= HANDLER_WAKE {
         return fail("reset flood", "a reset handler ran to its end")
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------
+// Large messages through grpc.serve with default options. A server lends half of its
+// budget, at most 8 MiB of it to one connection, and a 4 MiB message needs 8 MiB: once
+// received and once decoded.
+const MIB: u64 = 1048576
+
+/// Copies the message while it holds it, as decoding one large bytes field does.
+fn decoded(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
+    let field: Bytes = clone(request)
+    measure(state, field, ctx)
+}
+
+/// Fails with the request and its copy in hand.
+fn decoded_and_broken(
+    state: Laws,
+    request: Bytes,
+    ctx: grpc.Context,
+) -> Result[Bytes, grpc.Status] {
+    let field: Bytes = clone(request)
+    core.fail("the handler fails with \(list.len(field)) bytes")
+}
+
+type LargeServer: send {
+    listener: Listener,
+    clock: Clock,
+    tasks: Tasks
+}
+
+fn serve_large(take job: LargeServer) -> Result[(), h2.conn.Error] waits {
+    let LargeServer(listener: take l, clock, tasks) = take job
+    let mut listeners: List[Listener] = list.new()
+    list.push(mut listeners, take l)
+    let mut routes: grpc.Router[Laws] = grpc.router()
+    grpc.unary_method(mut routes, "/law.Large/Decoded", decoded)
+    grpc.unary_method(mut routes, "/law.Large/Broken", decoded_and_broken)
+    grpc.stream_method(mut routes, "/law.Large/Hoard", hoard)
+    grpc.serve(
+        take listeners,
+        clock,
+        tasks,
+        list.new(),
+        take routes,
+        Laws(clock, page: list.new()),
+        grpc.server_config(),
+    )
+}
+
+type Large {
+    server: Task[Result[(), h2.conn.Error]],
+    world: LawWorld,
+    addr: Addr
+}
+
+fn start_large(tasks: Tasks, budget: u64) -> Result[Large, String] waits {
+    let world = wide_law_world(tasks)
+    let Ok(
+        (take listener, addr),
+    ) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0), 4) else {
+        return Error("the law listener could not listen")
+    }
+    let server = task.spawn(
+        tasks,
+        bytes budget,
+        LargeServer(listener: take listener, clock: world.clock, tasks),
+        serve_large,
+    )
+    Ok(Large(server: take server, world: take world, addr))
+}
+
+fn stop_large(take l: Large) waits {
+    let Large(server: take server, world: take world, ..) = take l
+    let mut child = take server
+    task.cancel(mut child)
+    let _ = task.join(take child)
+    let _ = take world
+}
+
+fn large_channel(l: Large, tasks: Tasks) -> Result[grpc.Channel, String] waits {
+    let mut cfg = grpc.channel_config()
+    cfg.tls = false
+    let target = h2.conn.Target(addr: l.addr, name: string.from("law.test"), trust: System)
+    match grpc.channel(l.world.net, tasks, l.world.clock, target, cfg, Never) {
+        Ok(take ch) => Ok(take ch),
+        Error(_) => Error("the server refused a new connection"),
+    }
+}
+
+/// The page's length and last byte come back from /law.Large/Decoded.
+fn arrives(ch: grpc.Channel, page: Bytes, step: String) -> Result[(), String] waits {
+    let mut want: Bytes = list.new()
+    put_u32(mut want, list.len(page))
+    list.push(mut want, page[list.len(page) - 1])
+    match grpc.unary(ch, "/law.Large/Decoded", page, grpc.call_options()) {
+        Ok(got) => if got == want {
+            Ok(())
+        } else {
+            fail(step, "another message arrived")
+        },
+        Error(st) => fail(step, st.message),
+    }
+}
+
+@test
+fn a_four_mebibyte_message_arrives_and_decodes_and_its_room_comes_back(
+    tasks: Tasks,
+) -> Result[(), String] waits {
+    // Half of 16 MiB: each large message needs everything the server lends.
+    let l = start_large(tasks, 16 * MIB)?
+    let page = page_bytes(4 * MIB)
+    let a = large_channel(l, tasks)?
+    arrives(a, page, "the first message")?
+    arrives(a, page, "after a handler that returned")?
+    match grpc.unary(a, "/law.Large/Broken", page, grpc.call_options()) {
+        Error(st) => if st.code != Internal {
+            return fail("a handler that fails", st.message)
+        },
+        Ok(_) => return fail("a handler that fails", "answered"),
+    }
+    arrives(a, page, "after a handler that failed")?
+    grpc.close(take a, Never)
+    let b = large_channel(l, tasks)?
+    arrives(b, page, "after a connection that closed")?
+    let _ = take b
+    stop_large(take l)
+    Ok(())
+}
+
+@test
+fn a_connection_over_its_room_is_refused_while_another_ones_calls_go_on(
+    tasks: Tasks,
+) -> Result[(), String] waits {
+    // Half of 24 MiB: 8 MiB for one connection and 4 MiB for the others.
+    let l = start_large(tasks, 24 * MIB)?
+    let page = page_bytes(4 * MIB)
+    let a = large_channel(l, tasks)?
+    let b = large_channel(l, tasks)?
+    let Ok(take opened) = grpc.open(a, "/law.Large/Hoard", grpc.call_options()) else {
+        return Error("the hoarding call did not open")
+    }
+    let mut held = take opened
+    for i in 0u64 .. 2 {
+        if let Error(st) = grpc.send(mut held, page) {
+            return fail("a message within the connection's room", st.message)
+        }
+    }
+    // The same connection has nothing left to borrow; the other one has.
+    match grpc.unary(a, "/law.Large/Decoded", page, grpc.call_options()) {
+        Error(st) => if st.code != ResourceExhausted {
+            return fail("a connection over its room", st.message)
+        },
+        Ok(_) => return fail("a connection over its room", "answered"),
+    }
+    arrives(a, b"small", "a small message on the full connection")?
+    arrives(b, list.slice(page, 0, 2 * MIB), "a large message on another connection")?
+    grpc.cancel(take held)
+    arrives(a, page, "after the call that held the room")?
+    let _ = (take a, take b)
+    stop_large(take l)
+    Ok(())
+}
+
+// Five bytes announce a message, so a client can borrow all there is without sending one.
+@test
+fn announced_messages_that_never_come_leave_other_calls_and_connections_alone(
+    tasks: Tasks,
+) -> Result[(), String] waits {
+    let l = start_large(tasks, 16 * MIB)?
+    let b = large_channel(l, tasks)?
+    let Ok(take socket) = host.connect(l.world.net, l.addr, Never) else {
+        return Error("the announcing client could not connect")
+    }
+    let (take r, take w) = net.split(take socket)
+    let mut reader = take r
+    let mut writer = take w
+    let mut frames: Bytes = own(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+    list.append(mut frames, raw_frame(4, 0, 0, b""))
+    list.append(mut frames, raw_frame(4, 1, 0, b""))
+    let head = request_head("POST", "/law.Large/Hoard", "application/grpc", no_extra())
+    for i in 0u32 .. 8 {
+        list.append(mut frames, raw_frame(HEADERS, 4, 2 * i + 1, head))
+        list.append(mut frames, raw_frame(DATA, 0, 2 * i + 1, b"\x00\x00\x40\x00\x00"))
+    }
+    if let Error(_) = write_all(mut writer, frames, Never) {
+        return Error("the announcing client could not write")
+    }
+    // One of the eight has all the room; the other seven are refused at once.
+    let mut d = h2.hpack.decoder(4096)
+    let mut refused: u64 = 0
+    while refused < 7 {
+        let Ok(take f) = read_frame(mut reader, l.world.clock) else {
+            return Error("the announcing connection ended")
+        }
+        if f.kind == HEADERS {
+            let mut fields = result.unwrap(h2.hpack.fields(4096, 32))
+            let Ok(
+                _,
+            ) = h2.hpack.decode(mut d, f.payload, 0, list.len(f.payload), 65536, mut fields) else {
+                return Error("the server's HEADERS did not decode")
+            }
+            if !has(fields, "grpc-status", b"8") {
+                return Error("an announced message was not refused as RESOURCE_EXHAUSTED")
+            }
+            refused += 1
+        }
+    }
+    arrives(b, b"small", "another connection's call")?
+    arrives(b, page_bytes(16384), "another connection's 16 KiB")?
+    let c = large_channel(l, tasks)?
+    arrives(c, b"small", "a new connection's call")?
+    let _ = (take reader, take writer, take b, take c)
+    stop_large(take l)
     Ok(())
 }

@@ -56,6 +56,9 @@ pub fn feed(mut d: Deframer, input: Bytes, mut at: u64) -> Result[Step, FrameErr
         }
         // Growing by appends would hold two copies and refuse a message that fits once.
         if let Error(_) = list.try_reserve(mut d.body, declared) {
+            // The prefix's last byte is read again by a feed that tries once more.
+            let _ = list.pop(mut d.prefix)
+            at -= 1
             return Error(NoRoom(declared))
         }
         d.need = declared

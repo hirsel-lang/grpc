@@ -83,11 +83,24 @@ clients, its tables) arrives in `state`, as with `h2.conn.serve` and `std.http.s
 streaming handler reads requests with `receive(mut s)` and writes responses with
 `reply(mut s, message)`; its result is the call's status. A handler with one response, or one
 that knows which response is its last, gives it with `reply_last(mut s, message)`: the message
-then leaves together with the status. `unary_method` does this. A message can be larger than
-the handler's budget (`connection.handler_bytes`): `reply` sends it in parts that fit, while
-`reply_last` keeps a copy and is RESOURCE_EXHAUSTED when there is no room for one. `set_response_metadata` and
+then leaves together with the status. `unary_method` does this. `set_response_metadata` and
 `set_trailing_metadata` set the metadata of the head and of the trailers. `Context` holds
 the path, the deadline and the request's metadata.
+
+A handler starts with a budget of `connection.handler_bytes` (64 KiB). A request message that
+does not fit widens it, through `h2.conn.widen`, by twice the message: once to receive it and
+once to decode it. So a 4 MiB message with one large bytes field needs 8 MiB, which is all
+that the handlers of one connection can hold at once. The room is back when the call ends.
+Under `serve` it comes from the budget of the task that calls `serve`, half of which can be
+lent: give that task at least 16 MiB for 4 MiB messages, and about 2.25 MiB for each
+connection from the other half. Under `serve_connection` it is what the calling task has
+beyond `connection.task_bytes`. When there is no room to spare, a large message is refused
+with RESOURCE_EXHAUSTED; one that fits the handler's own budget never is.
+
+Only request messages widen the budget. A handler that needs more for its own work gets it by
+raising `connection.handler_bytes`. A response can be larger than the budget: `reply` sends it
+in parts that fit, while `reply_last` keeps a copy and is RESOURCE_EXHAUSTED when there is no
+room for one.
 
 h2 runs each call in one task within the advertised stream limit. When the client resets
 the stream or the `grpc-timeout` deadline passes, h2 cancels that task; at the deadline it
@@ -104,7 +117,7 @@ What the server refuses, and how:
 | malformed `grpc-timeout` | HTTP 400 with INTERNAL, as grpc-go answers |
 | unary method given no request or more than one | UNIMPLEMENTED |
 | message over `ServerConfig.message_max` | RESOURCE_EXHAUSTED, from the prefix |
-| message the handler's budget has no room for | RESOURCE_EXHAUSTED, from the prefix |
+| message there is no room to widen the handler's budget for | RESOURCE_EXHAUSTED, from the prefix |
 | message with the compressed flag | UNIMPLEMENTED |
 | request cut inside a message | INTERNAL |
 | status metadata that breaks the rules | INTERNAL |

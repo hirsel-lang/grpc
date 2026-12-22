@@ -195,20 +195,50 @@ fn end_room() -> Option[Bytes] {
     }
 }
 
-/// The next request message, or None when the client has half-closed. A message over
-/// the server's message_max, or one the handler's budget has no room for, is
+/// A message this small fits a default handler twice over.
+const SMALL: u64 = 16384
+
+/// Widens the handler's budget by n; h2 asks through a channel, which END_ROOM pays for.
+fn widen(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits {
+    s.room = None
+    let widened = h2.conn.widen(s.stream, n)
+    s.room = end_room()
+    widened
+}
+
+/// Room to decode a message of n bytes while the message is held. A handler that gets none
+/// still has the message.
+fn decode_room(mut s: ServerStream, n: u64) waits {
+    if n > SMALL {
+        let mut second: Bytes = list.new()
+        if let Error(_) = list.try_reserve(mut second, n) {
+            let _ = widen(mut s, n)
+        }
+    }
+}
+
+/// The next request message, or None when the client has half-closed. A message the
+/// handler's budget cannot hold widens it by twice the message, enough to receive one and
+/// decode it. A message over the server's message_max, or one there is no such room for, is
 /// RESOURCE_EXHAUSTED before its payload is read, and a compressed one UNIMPLEMENTED.
 pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
     loop {
         match wire.feed(mut s.deframer, s.data, mut s.at) {
-            Ok(Message(take m)) => return Ok(Some(take m)),
+            Ok(Message(take m)) => {
+                decode_room(mut s, list.len(m))
+                return Ok(Some(take m))
+            },
             Ok(NeedMore) => {},
             Error(
                 TooLarge(_),
             ) => return Error(text(ResourceExhausted, "received message larger than message_max")),
-            Error(NoRoom(_)) => {
-                s.room = None
-                return Error(text(ResourceExhausted, "no room for the request message"))
+            Error(NoRoom(declared)) => match widen(mut s, 2 * declared) {
+                Ok(()) => continue,
+                Error(NoRoom(_)) => {
+                    s.room = None
+                    return Error(text(ResourceExhausted, "no room for the request message"))
+                },
+                Error(e) => return Error(server_status(e)),
             },
             Error(
                 Compressed,
