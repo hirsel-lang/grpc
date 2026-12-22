@@ -120,6 +120,7 @@ fn one_then_aborted(
 }
 
 type ServeJob: send {
+    err: Stderr,
     listener: Listener,
     clock: Clock,
     tasks: Tasks,
@@ -127,7 +128,7 @@ type ServeJob: send {
 }
 
 fn serve_one(take job: ServeJob) -> Result[(), h2.conn.Error] waits {
-    let ServeJob(listener: take l, clock, tasks, message_max) = take job
+    let ServeJob(err, listener: take l, clock, tasks, message_max) = take job
     let mut listener = take l
     let Ok((take socket, _)) = host.accept(mut listener, Never) else {
         return Error(Closed)
@@ -152,6 +153,7 @@ fn serve_one(take job: ServeJob) -> Result[(), h2.conn.Error] waits {
     grpc.serve_connection(
         tasks,
         clock,
+        err,
         take r,
         take w,
         take routes,
@@ -212,6 +214,17 @@ fn exchange(
     frames: Bytes,
     message_max: u64,
 ) -> Result[Reply, String] waits {
+    let (err, _) = provide.stderr(bytes 0, None)
+    exchange_with_err(tasks, world, frames, message_max, err)
+}
+
+fn exchange_with_err(
+    tasks: Tasks,
+    world: LawWorld,
+    frames: Bytes,
+    message_max: u64,
+    err: Stderr,
+) -> Result[Reply, String] waits {
     let Ok(
         (take listener, addr),
     ) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0), 1) else {
@@ -220,7 +233,7 @@ fn exchange(
     let server = task.spawn(
         tasks,
         bytes 33554432,
-        ServeJob(listener: take listener, clock: world.clock, tasks, message_max),
+        ServeJob(err, listener: take listener, clock: world.clock, tasks, message_max),
         serve_one,
     )
     let Ok(take socket) = host.connect(world.net, addr, Never) else {
@@ -697,8 +710,19 @@ fn a_handlers_status_text_and_metadata_are_encoded_and_its_failure_is_hidden(
     }
     // A handler that fails: INTERNAL with a fixed message, never the failure's text.
     let broken_head = request_head("POST", "/law.Echo/Broken", "application/grpc", no_extra())
-    let Ok(failed) = exchange(tasks, world, unary_frames(broken_head, ping()), 4194304) else {
+    let (err, take captured) = std.sim.io.start_capture_stderr(tasks, bytes 65536, 4096, None)
+    let Ok(
+        failed,
+    ) = exchange_with_err(tasks, world, unary_frames(broken_head, ping()), 4194304, err) else {
         return fail("failed handler", "no reply")
+    }
+    let _ = take world
+    let report = result.unwrap(string.from_utf8(result.unwrap(task.join(take captured))))
+    if !std.string.starts_with(report, "HTTP/2 handler status=INTERNAL reason=Fail@")
+        || std.string.contains(report, "secret")
+        || std.string.contains(report, "/law.Echo")
+        || std.string.contains(report, "ping") {
+        return fail("failed handler", "wrong diagnostic status or private data in the report")
     }
     if list.len(failed.heads) != 1
         || !failed.head_ends[0]

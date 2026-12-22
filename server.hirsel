@@ -538,6 +538,7 @@ pub fn serve[X: cross, S: shareable + send](
     take listeners: List[Listener],
     clock: Clock,
     tasks: Tasks,
+    err: Stderr,
     take identities: List[std.https.Identity],
     limits: h2.conn.ServerLimits,
     take control: h2.conn.Control,
@@ -556,6 +557,7 @@ pub fn serve[X: cross, S: shareable + send](
         take listeners,
         clock,
         tasks,
+        err,
         take identities,
         limits,
         take control,
@@ -569,6 +571,7 @@ pub fn serve[X: cross, S: shareable + send](
 pub fn serve_connection[S: shareable + send](
     tasks: Tasks,
     clock: Clock,
+    err: Stderr,
     take r: ReadHalf,
     take w: WriteHalf,
     take routes: Router[S],
@@ -577,7 +580,7 @@ pub fn serve_connection[S: shareable + send](
 ) -> Result[(), h2.conn.Error] waits {
     let app = App(router: take routes, state: take state, clock, message_max: cfg.message_max)
     let run: fn(App[S], take h2.conn.Stream) waits = handle
-    h2.conn.serve_connection(tasks, clock, take r, take w, server_options(cfg), take app, run)
+    h2.conn.serve_connection(tasks, clock, err, take r, take w, server_options(cfg), take app, run)
 }
 
 fn server_options(cfg: ServerConfig) -> h2.conn.Options {
