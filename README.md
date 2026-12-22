@@ -97,9 +97,13 @@ large messages keeps no room from anyone.
 Large messages that arrive on one connection at the same time take turns: a call waits for its
 room until its deadline, and HTTP/2 flow control holds its sender back. As many calls can wait
 as the server advertises streams, and small calls go on beside them. While others wait, the
-client whose message has the room has to send 64 KiB a second. Once it is 10 seconds behind, its
-call is refused, so a client that stops sending holds up its other calls for about 10 seconds.
-A client that does not read its response at that rate loses its call in the same way.
+client whose message has the room has to send as many bytes as that room in half an hour: 4.7 KiB
+a second for a 4 MiB message, so a phone on a poor link can finish its upload. Once it is 20
+seconds behind, its call is refused, so a client that stops sending holds up its other calls for
+about 20 seconds. A client that does not read its response at that rate loses its call in the
+same way. The README of h2 has the whole rule. A client that sends just fast enough can keep the
+room for a quarter of an hour, or an hour if other calls of its connection send most of the
+bytes; `connection.handler_timeout_ns` bounds that.
 
 Under `serve` it comes from the budget of the task that calls `serve`, half of which can be
 lent: give that task at least 16 MiB for 4 MiB messages, and about 2.25 MiB for each connection
@@ -135,7 +139,7 @@ What the server refuses, and how:
 | message that needs more room than its connection can ever borrow | RESOURCE_EXHAUSTED, from the prefix |
 | message that finds the server's room lent to other connections | RESOURCE_EXHAUSTED, as it arrives |
 | message that would be one too many to wait for room | RESOURCE_EXHAUSTED, as it arrives |
-| message that comes too slowly while others wait for its room | RESOURCE_EXHAUSTED, after 10 seconds or more |
+| message that comes too slowly while others wait for its room | RESOURCE_EXHAUSTED, after 20 seconds or more |
 | message with the compressed flag | UNIMPLEMENTED |
 | request cut inside a message | INTERNAL |
 | status metadata that breaks the rules | INTERNAL |
