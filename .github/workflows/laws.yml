@@ -36,6 +36,7 @@ jobs:
         hirsel.ai/grpc@1/laws/announced_messages_that_never_come_leave_other_calls_and_connections_alone
         hirsel.ai/grpc@1/laws/binary_metadata_is_unpadded_base64_and_reads_either_form
         hirsel.ai/grpc@1/laws/caller_metadata_is_checked
+        hirsel.ai/grpc@1/laws/fresh_connections_decode_four_mebibytes_after_failures_across_units
         hirsel.ai/grpc@1/laws/goaway_below_the_stream_is_unavailable
         hirsel.ai/grpc@1/laws/grpc_message_is_percent_coded_as_grpc_go_does
         hirsel.ai/grpc@1/laws/grpc_status_is_authoritative_and_a_clean_end_without_it_is_internal
@@ -49,7 +50,7 @@ jobs:
         hirsel.ai/grpc@1/laws/refusals_reset_the_stream_and_bad_metadata_opens_none
         hirsel.ai/grpc@1/laws/requests_the_protocol_refuses_get_the_protocols_answers
         hirsel.ai/grpc@1/laws/status_text_and_metadata_cross_the_wire_decoded
-      floors: '{". --grant Tasks": 20}'
+      floors: '{". --grant Tasks": 27}'
 
   consumer:
     runs-on: ubuntu-24.04
@@ -61,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hirsel-lang/testing
-          ref: eb258a16ea228ba0c66aaf53ebe7f9f6895001fa
+          ref: b74951389600c2e672411ab392c39179e1d6d3a9
           path: ci-testing
           persist-credentials: false
       - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@cb2721d8d03a49262cef300103c831ff777bc34f

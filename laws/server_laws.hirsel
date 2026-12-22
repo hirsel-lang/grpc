@@ -842,25 +842,39 @@ fn decoded_and_broken(
 type LargeServer: send {
     listener: Listener,
     clock: Clock,
-    tasks: Tasks
+    tasks: Tasks,
+    limits: h2.conn.ServerLimits,
+    control: h2.conn.Control,
 }
 
-fn serve_large(take job: LargeServer) -> Result[(), h2.conn.Error] waits {
-    let LargeServer(listener: take l, clock, tasks) = take job
-    let mut listeners: List[Listener] = list.new()
-    list.push(mut listeners, take l)
+fn large_routes(
+    take clock: Clock,
+    index: u64,
+) -> Option[(grpc.ServerConfig, grpc.Router[Laws], Laws)] waits {
     let mut routes: grpc.Router[Laws] = grpc.router()
     grpc.unary_method(mut routes, "/law.Large/Decoded", decoded)
     grpc.unary_method(mut routes, "/law.Large/Broken", decoded_and_broken)
     grpc.stream_method(mut routes, "/law.Large/Hoard", hoard)
+    Some((grpc.server_config(), take routes, Laws(clock, page: list.new())))
+}
+
+fn serve_large(take job: LargeServer) -> Result[(), h2.conn.Error] waits {
+    let LargeServer(listener: take l, clock, tasks, limits, control: take control) = take job
+    let mut seeds: List[Clock] = list.new()
+    for _ in 0u64 .. limits.units {
+        list.push(mut seeds, clock)
+    }
+    let (err, _) = provide.stderr(bytes 0, None)
     grpc.serve(
-        take listeners,
+        [take l],
         clock,
         tasks,
+        err,
         list.new(),
-        take routes,
-        Laws(clock, page: list.new()),
-        grpc.server_config(),
+        limits,
+        take control,
+        take seeds,
+        large_routes,
     )
 }
 
@@ -870,19 +884,48 @@ type Large {
     addr: Addr
 }
 
-fn start_large(tasks: Tasks, budget: u64) -> Result[Large, String] waits {
+fn start_large(tasks: Tasks, unit_bytes: u64) -> Result[Large, String] waits {
+    start_large_group(tasks, unit_bytes, 1, 4)
+}
+
+fn start_large_group(
+    tasks: Tasks,
+    unit_bytes: u64,
+    units: u64,
+    connections_per_unit: u64,
+) -> Result[Large, String] waits {
     let world = wide_law_world(tasks)
     let Ok(
         (take listener, addr),
     ) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0), 4) else {
         return Error("the law listener could not listen")
     }
+    let (take ready, take started): (Sender[()], Receiver[()]) = channel.new(1)
+    let (take _stop, take rx): (Sender[Until], Receiver[Until]) = channel.new(1)
+    let control = h2.conn.Control(cores: None, ready: take ready, stop: take rx)
+    let limits = h2.conn.ServerLimits(
+        units,
+        unit_bytes,
+        connections_per_unit,
+        queue_per_unit: 1,
+        startup_ns: 5000000000,
+        drain_ns: 2000000000,
+    )
     let server = task.spawn(
         tasks,
-        bytes budget,
-        LargeServer(listener: take listener, clock: world.clock, tasks),
+        bytes units * unit_bytes + MIB,
+        LargeServer(
+            listener: take listener,
+            clock: world.clock,
+            tasks,
+            limits,
+            control: take control,
+        ),
         serve_large,
     )
+    if let Error(_) = channel.receive(started) {
+        return Error("the large message server did not start")
+    }
     Ok(Large(server: take server, world: take world, addr))
 }
 
@@ -940,6 +983,31 @@ fn a_four_mebibyte_message_arrives_and_decodes_and_its_room_comes_back(
     let b = large_channel(l, tasks)?
     arrives(b, page, "after a connection that closed")?
     let _ = take b
+    stop_large(take l)
+    Ok(())
+}
+
+@test
+fn fresh_connections_decode_four_mebibytes_after_failures_across_units(
+    tasks: Tasks,
+) -> Result[(), String] waits {
+    let l = start_large_group(tasks, 16 * MIB, 2, 2)?
+    let page = page_bytes(4 * MIB)
+    for _ in 0u64 .. 6 {
+        let ch = large_channel(l, tasks)?
+        match grpc.unary(ch, "/law.Large/Broken", page, grpc.call_options()) {
+            Error(st) => if st.code != Internal {
+                return fail("a failing call on a fresh connection", st.message)
+            },
+            Ok(_) => return Error("the failing handler returned a message"),
+        }
+        grpc.close(take ch, Never)
+    }
+    for _ in 0u64 .. 2 {
+        let ch = large_channel(l, tasks)?
+        arrives(ch, page, "after more failed calls than connection slots")?
+        grpc.close(take ch, Never)
+    }
     stop_large(take l)
     Ok(())
 }

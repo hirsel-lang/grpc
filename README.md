@@ -104,9 +104,10 @@ A handler starts with a budget of `connection.handler_bytes` (64 KiB). A request
 does not fit widens it, through `h2.conn.widen`, by twice the message: once to receive it and
 once to decode it. So a 4 MiB message with one large bytes field needs 8 MiB, which is all
 that the handlers of one connection can hold at once. The room is back when the call ends.
-Under `serve` it comes from the budget of the task that calls `serve`, half of which can be
-lent: give that task at least 16 MiB for 4 MiB messages, and about 2.25 MiB for each
-connection from the other half. Under `serve_connection` it is what the calling task has
+Under `serve` each unit lends at most half of `unit_bytes` across its connections.
+Allow at least 16 MiB per unit for 4 MiB messages and about 2.25 MiB per connection
+from the other half. The unit reclaims outstanding loans when a connection ends.
+Under `serve_connection` the caller lends what it has
 beyond `connection.task_bytes`. When there is no room to spare, a large message is refused
 with RESOURCE_EXHAUSTED; one that fits the handler's own budget never is.
 
