@@ -91,13 +91,21 @@ A handler starts with a budget of `connection.handler_bytes` (64 KiB). A request
 does not fit widens it, through `h2.conn.widen`, by twice the message: once to receive it and
 once to decode it. So a 4 MiB message with one large bytes field needs 8 MiB, which is all
 that the handlers of one connection can hold at once. The room is back when the call ends.
-It is borrowed as the message arrives, at most five times what has arrived until all of it
-has, so a client that only announces large messages keeps no room from anyone.
+It is borrowed when more than 4 KiB of the message have arrived, so a client that only announces
+large messages keeps no room from anyone.
+
+Large messages that arrive on one connection at the same time take turns: a call waits for its
+room until its deadline, and HTTP/2 flow control holds its sender back. While others wait, the
+client whose message has the room has to send 64 KiB a second. Once it is 10 seconds behind, its
+call is refused, so a client that stops sending holds up its other calls for about 10 seconds.
+Eight 4 MiB calls at once on a connection that carries nothing else all get their turn. How many
+more can wait depends on what the connection holds; with the default options it is at most 14.
+
 Under `serve` it comes from the budget of the task that calls `serve`, half of which can be
 lent: give that task at least 16 MiB for 4 MiB messages, and about 2.25 MiB for each
 connection from the other half. Under `serve_connection` it is what the calling task has
-beyond `connection.task_bytes`. When there is no room to spare, a large message is refused
-with RESOURCE_EXHAUSTED; one that fits the handler's own budget never is.
+beyond `connection.task_bytes`. When other connections hold all of it, a large message is
+refused with RESOURCE_EXHAUSTED; one that fits the handler's own budget never is.
 
 Only request messages widen the budget. A handler that needs more for its own work gets it by
 raising `connection.handler_bytes`. A response can be larger than the budget: `reply` sends it
@@ -119,8 +127,10 @@ What the server refuses, and how:
 | malformed `grpc-timeout` | HTTP 400 with INTERNAL, as grpc-go answers |
 | unary method given no request or more than one | UNIMPLEMENTED |
 | message over `ServerConfig.message_max` | RESOURCE_EXHAUSTED, from the prefix |
-| message that needs more room than its connection can still borrow | RESOURCE_EXHAUSTED, from the prefix |
-| message that finds the server's room lent out | RESOURCE_EXHAUSTED, as it arrives |
+| message that needs more room than its connection can ever borrow | RESOURCE_EXHAUSTED, from the prefix |
+| message that finds the server's room lent to other connections | RESOURCE_EXHAUSTED, as it arrives |
+| message that would be one too many to wait for room | RESOURCE_EXHAUSTED, as it arrives |
+| message that comes too slowly while others wait for its room | RESOURCE_EXHAUSTED, after 10 seconds or more |
 | message with the compressed flag | UNIMPLEMENTED |
 | request cut inside a message | INTERNAL |
 | status metadata that breaks the rules | INTERNAL |

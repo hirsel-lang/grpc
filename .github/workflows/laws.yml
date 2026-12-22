@@ -23,19 +23,21 @@ jobs:
       tests: |
         . --grant Tasks
       required: |
-        hirsel.ai/grpc@1/laws/a_connection_over_its_room_is_refused_while_another_ones_calls_go_on
+        hirsel.ai/grpc@1/laws/a_call_waits_for_its_connections_room_while_another_ones_calls_go_on
         hirsel.ai/grpc@1/laws/a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes
         hirsel.ai/grpc@1/laws/a_four_mebibyte_message_arrives_and_decodes_and_its_room_comes_back
         hirsel.ai/grpc@1/laws/a_handler_that_has_used_its_room_still_sends_its_status
         hirsel.ai/grpc@1/laws/a_handlers_status_text_and_metadata_are_encoded_and_its_failure_is_hidden
         hirsel.ai/grpc@1/laws/a_request_the_handler_has_no_room_for_is_resource_exhausted
         hirsel.ai/grpc@1/laws/a_response_larger_than_the_handlers_room_for_a_copy_arrives_whole
+        hirsel.ai/grpc@1/laws/a_sender_that_stops_loses_the_room_others_wait_for
         hirsel.ai/grpc@1/laws/a_stream_reset_maps_by_its_code_at_every_point_of_a_call
         hirsel.ai/grpc@1/laws/a_unary_call_is_answered_with_head_message_and_ok_trailers
         hirsel.ai/grpc@1/laws/an_http_status_without_grpc_status_maps_by_the_table
         hirsel.ai/grpc@1/laws/announced_messages_that_never_come_leave_a_large_message_its_room
         hirsel.ai/grpc@1/laws/binary_metadata_is_unpadded_base64_and_reads_either_form
         hirsel.ai/grpc@1/laws/caller_metadata_is_checked
+        hirsel.ai/grpc@1/laws/eight_large_calls_at_once_on_one_connection_all_finish
         hirsel.ai/grpc@1/laws/goaway_below_the_stream_is_unavailable
         hirsel.ai/grpc@1/laws/grpc_message_is_percent_coded_as_grpc_go_does
         hirsel.ai/grpc@1/laws/grpc_status_is_authoritative_and_a_clean_end_without_it_is_internal

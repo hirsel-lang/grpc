@@ -30,10 +30,8 @@ pub opaque type ServerStream {
     deframer: wire.Deframer,
     data: Bytes,
     at: u64,
-    /// The length of the message being received in borrowed room, or 0, and the room
-    /// borrowed for it so far.
+    /// The length of a message that needs borrowed room and has none yet, or 0.
     large: u64,
-    borrowed: u64,
     request_ended: bool,
     head_sent: bool,
     /// Holds END_ROOM bytes of the handler's budget until the call ends.
@@ -221,22 +219,15 @@ fn decode_room(mut s: ServerStream, n: u64) waits {
     }
 }
 
-/// Widens the handler's budget to n bytes for the message being received.
-fn borrow(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits {
-    if n > s.borrowed {
-        widen(mut s, n - s.borrowed)?
-        s.borrowed = n
-        return Ok(())
-    }
-    Error(NoRoom(Capacity(requested: n, available: s.borrowed)))
-}
-
-/// Room for a message wire.feed has none for: n is its length the first time, and then what
-/// it needs to grow as it arrives. A client that announces a message and does not send it
-/// borrows nothing.
+/// Room for a message wire.feed has none for, asked for twice: n is its length when its
+/// prefix has come, and nothing is borrowed for an announcement. Once the first bytes are
+/// there h2 lends room to receive and decode it, all at once, so that a call that waits for
+/// room holds none that another one waits for.
 fn message_room(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits {
     if s.large != 0 {
-        return borrow(mut s, n)
+        let twice = 2 * s.large
+        s.large = 0
+        return widen(mut s, twice)
     }
     // No connection has this much, so h2 lends nothing and says what it could lend.
     if let Error(e) = widen(mut s, 18446744073709551615) {
@@ -248,19 +239,8 @@ fn message_room(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits 
         }
     }
     s.large = n
-    s.borrowed = 0
     wire.grow(mut s.deframer)
     Ok(())
-}
-
-/// Room to decode the message that has just arrived.
-fn arrived(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits {
-    if s.large == 0 {
-        decode_room(mut s, n)
-        return Ok(())
-    }
-    s.large = 0
-    borrow(mut s, 2 * n)
 }
 
 fn no_message_room(mut s: ServerStream, e: h2.conn.Error) -> Status {
@@ -274,18 +254,19 @@ fn no_message_room(mut s: ServerStream, e: h2.conn.Error) -> Status {
 }
 
 /// The next request message, or None when the client has half-closed. A message the
-/// handler's budget cannot hold widens it as the message arrives, in the end by twice the
-/// message: once to receive it and once to decode it. A message over the server's
-/// message_max, or one whose room is more than the connection can still lend, is
-/// RESOURCE_EXHAUSTED before its payload is read. One that finds the room lent out on the
-/// way is RESOURCE_EXHAUSTED then, and a compressed one is UNIMPLEMENTED.
+/// handler's budget cannot hold widens it once it starts to arrive by twice the message:
+/// once to receive it and once to decode it. While other calls of the connection have the
+/// room, receive waits for it until the call's deadline. A message over the server's
+/// message_max, or one that needs more than the connection ever lends, is
+/// RESOURCE_EXHAUSTED before its payload is read. So is one that h2.conn.widen cannot let
+/// wait, and one that others wait for and that comes too slowly (h2.conn.next). A compressed
+/// one is UNIMPLEMENTED.
 pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
     loop {
         match wire.feed(mut s.deframer, s.data, mut s.at) {
             Ok(Message(take m)) => {
-                if let Error(e) = arrived(mut s, list.len(m)) {
-                    return Error(no_message_room(mut s, e))
-                }
+                s.large = 0
+                decode_room(mut s, list.len(m))
                 return Ok(Some(take m))
             },
             Ok(NeedMore) => {},
@@ -321,6 +302,13 @@ pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
                 s.request_ended = true
             },
             Ok(Head(_, _)) => return Error(text(Internal, "a second request head")),
+            Error(NoRoom(_)) => if !wire.between_messages(s.deframer) {
+                s.room = None
+                return Error(text(
+                    ResourceExhausted,
+                    "the request message came too slowly while others waited for its room",
+                ))
+            },
             Error(e) => return Error(server_status(e)),
         }
     }
@@ -556,7 +544,6 @@ fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
         data: list.new(),
         at: 0,
         large: 0,
-        borrowed: 0,
         request_ended,
         head_sent: false,
         room: end_room(),

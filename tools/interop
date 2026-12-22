@@ -231,4 +231,12 @@ benchmark() { # benchmark <server> <port>
 }
 benchmark Hirsel "$bench"
 benchmark grpc-go $((plain + 4))
+# Room for one of these at a time. The client exits 1 on the first call that fails.
+if timeout 60 "$BENCH_CLIENT" "-port=$bench" -rpc_type=unary -c=1 -r=8 -req=4194000 -resp=1 \
+    -w=1 -d=3 -test_name=large > "$run/bench.log" 2>&1; then
+    row pass "grpc-go client -> Hirsel server: 8 unary calls of 4 MiB at once on one connection"
+else
+    row FAIL "grpc-go client -> Hirsel server: 8 unary calls of 4 MiB at once on one connection"
+    tail -n 5 "$run/bench.log" >&2
+fi
 exit "$failed"

@@ -29,12 +29,8 @@ pub opaque type Deframer: send {
     growing: bool
 }
 
-/// A growing message has room for all of it, a quarter, a sixteenth and so on: the least
-/// that holds what has arrived and is not under GROW_MIN, whose first steps fit a default
-/// handler.
+/// What a growing message starts with. Any handler has that much.
 const GROW_MIN: u64 = 4096
-
-const GROW_TIMES: u64 = 4
 
 /// A de-framer refusing messages longer than message_max.
 pub fn deframer(message_max: u64) -> Deframer {
@@ -47,10 +43,9 @@ pub fn deframer(message_max: u64) -> Deframer {
     )
 }
 
-/// After NoRoom from a message's prefix: takes that message in room that grows with the
-/// bytes that have arrived, so that a peer's announcement alone reserves nothing. feed is
-/// then NoRoom again whenever the next room does not fit, and goes on from there when it is
-/// called once more. Growing copies the message, a third of it in all.
+/// After NoRoom from a message's prefix: reserves room for that message once more than 4 KiB
+/// of it have arrived, so that a peer's announcement alone reserves nothing. feed is then
+/// NoRoom again if the message still does not fit, and goes on when it is called once more.
 pub fn grow(mut d: Deframer) {
     d.growing = true
 }
@@ -92,10 +87,10 @@ pub fn feed(mut d: Deframer, input: Bytes, mut at: u64) -> Result[Step, FrameErr
     let take_n = std.order.min(d.need - have, end - at)
     let held = list.capacity(d.body)
     if d.growing && have + take_n > held {
-        let least = std.order.max(GROW_MIN, have + take_n)
-        let mut room = d.need
-        while room / GROW_TIMES >= least {
-            room /= GROW_TIMES
+        let room = if have + take_n > GROW_MIN {
+            d.need
+        } else {
+            std.order.min(GROW_MIN, d.need)
         }
         let mut body: Bytes = list.new()
         if let Error(_) = list.try_reserve(mut body, room) {
