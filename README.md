@@ -84,6 +84,8 @@ Give `serve` one seed for each HTTP/2 unit. The factory receives that seed and t
 zero-based index and builds the configuration, router and state locally. Returning
 `None` aborts startup for all units. Use the capacity-one ready and stop channels
 in `h2.conn.Control` to wait for all units and drain calls by a common deadline.
+A program that calls `serve` declares a `Cores` entry parameter. Use `--grant Cores=0`
+with `control.cores = None` or grant at least one core per dedicated unit.
 
 A handler is a plain function and captures nothing. What it needs (a clock, `Tasks`,
 clients, its tables) arrives in `state`, as with `h2.conn.serve` and `std.http.serve`. A

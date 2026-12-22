@@ -47,7 +47,7 @@ cp -r "$root/examples/interop/main.hirsel" "$root/examples/interop/health.hirsel
 run=$scratch/run
 build() { # build <output> [extra Net rules]
     (cd "$scratch/consumer" && hirsel build . --frozen --package-store "$store" \
-        --grant "Net=Listen 127.0.0.1/32 1-65535;Connect 127.0.0.1/32 1-65535$2" --grant Tasks \
+        --grant "Net=Listen 127.0.0.1/32 1-65535;Connect 127.0.0.1/32 1-65535$2" --grant Tasks --grant Cores=2 \
         --grant Clock --grant Random --grant Stdout --dir "$run" -o out > /dev/null) &&
         mv "$scratch/consumer/out" "$1"
 }

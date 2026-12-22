@@ -102,7 +102,7 @@ fn ask(n: Net, tasks: Tasks, clock: Clock, addr: Addr) -> Result[Bytes, grpc.Sta
     answer
 }
 
-fn served(tasks: Tasks, accepting: bool) -> Result[(), Exit] waits {
+fn served(tasks: Tasks, reserved: Cores, accepting: bool) -> Result[(), Exit] waits {
     let (take initial, clock) = std.sim.world.new(7, 0, 0)
     let mut world = take initial
     let plan = std.sim.world.detach(mut world)
@@ -119,7 +119,11 @@ fn served(tasks: Tasks, accepting: bool) -> Result[(), Exit] waits {
     }
     let (take ready, take started): (Sender[()], Receiver[()]) = channel.new(1)
     let (take stop, take rx): (Sender[Until], Receiver[Until]) = channel.new(1)
-    let control = h2.conn.Control(cores: None, ready: take ready, stop: take rx)
+    let control = h2.conn.Control(
+        cores: Some(result.unwrap(cores.split(reserved, 2))),
+        ready: take ready,
+        stop: take rx,
+    )
     let server = task.spawn(
         tasks,
         bytes 33554432,
@@ -145,7 +149,7 @@ fn served(tasks: Tasks, accepting: bool) -> Result[(), Exit] waits {
     Ok(())
 }
 
-pub fn main(tasks: Tasks) -> Result[(), Exit] waits {
-    served(tasks, false)?
-    served(tasks, true)
+pub fn main(tasks: Tasks, reserved: Cores) -> Result[(), Exit] waits {
+    served(tasks, reserved, false)?
+    served(tasks, reserved, true)
 }
