@@ -80,7 +80,7 @@ jobs:
           STORE: ${{ steps.store.outputs.path }}
         run: |
           hirsel lock . --package-store "$STORE"
-          hirsel test . --frozen --package-store "$STORE" --entry main --grant Tasks -o check-consumer
+          hirsel test . --frozen --package-store "$STORE" --entry main --grant Tasks --grant Cores=2 -o check-consumer
           ./check-consumer
           hirsel audit . --frozen --package-store "$STORE" --json > audit.json
       - name: Check the audit
