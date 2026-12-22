@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@6eb7c7e284ce5b0409ceb2230f0654edc8355db8
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@bf44d0a19ff846c0a2dfbd813923d78e57371560
     with:
       tests: |
         . --grant Tasks
@@ -41,9 +41,9 @@ jobs:
           ref: 0bb939e75b613b21d2ecaafa46e65f265f22f20e
           path: ci-testing
           persist-credentials: false
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@6eb7c7e284ce5b0409ceb2230f0654edc8355db8
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@bf44d0a19ff846c0a2dfbd813923d78e57371560
       - id: store
-        uses: hirsel-lang/.github/.github/actions/hirsel-package-store@6eb7c7e284ce5b0409ceb2230f0654edc8355db8
+        uses: hirsel-lang/.github/.github/actions/hirsel-package-store@bf44d0a19ff846c0a2dfbd813923d78e57371560
       - name: Build the consumer check tool
         working-directory: ci-testing/tools/consumer
         run: hirsel build . --frozen --package-store "${{ steps.store.outputs.path }}" --grant LaunchDir=consumer -o check-tool
@@ -73,15 +73,15 @@ jobs:
           repository: hirsel-lang/proto
           ref: 12bf919aa38a81a24885a42dadf4cbfacbbb396d
           persist-credentials: false
-      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@6eb7c7e284ce5b0409ceb2230f0654edc8355db8
-      - uses: hirsel-lang/.github/.github/actions/hirsel-package-store@6eb7c7e284ce5b0409ceb2230f0654edc8355db8
+      - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@bf44d0a19ff846c0a2dfbd813923d78e57371560
+      - uses: hirsel-lang/.github/.github/actions/hirsel-package-store@bf44d0a19ff846c0a2dfbd813923d78e57371560
       - name: Keep the proto checkout
         run: cp -R . "$RUNNER_TEMP/proto"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - id: store
-        uses: hirsel-lang/.github/.github/actions/hirsel-package-store@6eb7c7e284ce5b0409ceb2230f0654edc8355db8
+        uses: hirsel-lang/.github/.github/actions/hirsel-package-store@bf44d0a19ff846c0a2dfbd813923d78e57371560
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.0'
