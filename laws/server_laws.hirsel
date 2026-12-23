@@ -955,7 +955,8 @@ fn start_large_group(
         units,
         unit_bytes,
         connections_per_unit,
-        queue_per_unit: 1,
+        // The laws open connections back to back; a socket beyond the queue is closed.
+        queue_per_unit: connections_per_unit,
         startup_ns: 5000000000,
         drain_ns: 2000000000,
     )
