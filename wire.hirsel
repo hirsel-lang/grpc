@@ -3,7 +3,7 @@
 // The gRPC-over-HTTP/2 wire rules that need no connection (PROTOCOL-HTTP2): message
 // framing, grpc-timeout, grpc-message percent-encoding, metadata, and the tables that turn
 // an HTTP status or an RST_STREAM code into a gRPC code. Everything here is pure.
-// ---------------------------------------------------------------------------------------
+
 // Length-prefixed messages: a compressed flag byte, a 4-byte big-endian length, payload.
 /// gRPC's default receive limit, 4 MiB.
 pub const MESSAGE_MAX: u64 = 4194304
@@ -144,7 +144,6 @@ pub fn put_message(message: Bytes, mut out: Bytes) {
     list.append(mut out, message)
 }
 
-// ---------------------------------------------------------------------------------------
 // grpc-timeout: 1 to 8 ASCII digits and a unit, H M S m u n.
 const UNITS: Inline[
     (u8, u64),
@@ -209,7 +208,6 @@ pub fn parse_timeout(v: Bytes) -> Option[u64] {
     None
 }
 
-// ---------------------------------------------------------------------------------------
 // grpc-message: percent-encoded UTF-8.
 /// Percent-encodes message for grpc-message: bytes 0x20 to 0x7E other than '%' pass,
 /// every other byte becomes %XX in upper-case hex.
@@ -281,8 +279,6 @@ fn lossy(bad: Bytes) -> String {
     take s
 }
 
-// ---------------------------------------------------------------------------------------
-// Metadata.
 /// Why caller metadata was refused, with the index of the entry.
 pub type MetadataError: key = BadKey(u64) | Reserved(u64) | BadValue(u64)
 
@@ -375,8 +371,6 @@ pub fn decode_value(key: Bytes, value: Bytes) -> Option[Bytes] {
     Some(take decoded)
 }
 
-// ---------------------------------------------------------------------------------------
-// Status tables.
 /// The code for an HTTP status that arrived without grpc-status (PROTOCOL-HTTP2,
 /// "HTTP to gRPC Status Code Mapping").
 pub fn http_code(http_status: u64) -> grpc.Code {

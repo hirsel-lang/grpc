@@ -81,8 +81,6 @@ pub fn close(take ch: Channel, until: Until) waits {
     let _ = h2.conn.close(take connection, until)
 }
 
-// ---------------------------------------------------------------------------------------
-// Status derivation.
 fn text(code: Code, message: String) -> Status {
     status(code, message)
 }
@@ -210,8 +208,6 @@ fn head_status(f: h2.hpack.Fields, end_stream: bool) -> Option[Status] {
     None
 }
 
-// ---------------------------------------------------------------------------------------
-// Calls.
 fn push_field(mut f: h2.hpack.Fields, name: String, value: Bytes) {
     h2.hpack.push(mut f, string.as_bytes(name), value, false)
 }

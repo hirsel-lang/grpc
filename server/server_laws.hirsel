@@ -82,7 +82,6 @@ fn sized(label: String, n: u64) -> String {
     take out
 }
 
-// ---------------------------------------------------------------------------------------
 // Large messages through grpc_server.serve with default options. A server lends half of its
 // budget, at most 8 MiB of it to one connection, and a 4 MiB message needs 8 MiB: once
 // received and once decoded.
@@ -581,7 +580,6 @@ fn own(b: Bytes) -> Bytes {
     clone(b)
 }
 
-// ---------------------------------------------------------------------------------------
 // Raw frames (RFC 9113 §4.1) and header literals (RFC 7541 §6.2.2).
 const DATA: u8 = 0
 

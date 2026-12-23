@@ -388,7 +388,6 @@ fn page_frames(path: String) -> Bytes {
     take out
 }
 
-// ---------------------------------------------------------------------------------------
 // A handler's budget (h2.conn.options().handler_bytes, 65,536) bounds what it holds, not
 // what it may answer with. 100,000 is 0x0186a0 and 40,000 is 0x9c40 in the message prefix.
 @test

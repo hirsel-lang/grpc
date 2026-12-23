@@ -399,7 +399,6 @@ fn serve(
     }
 }
 
-// ---------------------------------------------------------------------------------------
 // The client's test cases. Each returns why it failed.
 fn is(st: grpc.Status, code: grpc.Code) -> bool {
     st.code == code

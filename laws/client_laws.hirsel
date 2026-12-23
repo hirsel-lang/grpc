@@ -56,7 +56,6 @@ fn law_world_on(tasks: Tasks, config: std.sim.net.Config) -> LawWorld {
     LawWorld(clock, net: n, ticker: take ticker, link: take link)
 }
 
-// ---------------------------------------------------------------------------------------
 // Raw frames (RFC 9113 §4.1) and header literals (RFC 7541 §6.2.2).
 const DATA: u8 = 0
 
@@ -234,7 +233,6 @@ fn read_frame(mut r: ReadHalf, clock: Clock) -> Result[Frame, NetError] waits {
     ))
 }
 
-// ---------------------------------------------------------------------------------------
 // The scripted peer: SETTINGS and its ACK, then reply as soon as the request head on
 // stream 1 has arrived. It returns every frame the client sent on stream 1, with the
 // virtual time each arrived.
@@ -431,7 +429,6 @@ fn saw_reset(seen: List[Frame], code: u8) -> bool {
     false
 }
 
-// ---------------------------------------------------------------------------------------
 // PROTOCOL-HTTP2 "Responses" and the status derivation order.
 @test
 fn grpc_status_is_authoritative_and_a_clean_end_without_it_is_internal(
@@ -618,7 +615,6 @@ fn wants(f: h2.hpack.Fields, name: String, value: Bytes) -> Result[(), String] {
     }
 }
 
-// ---------------------------------------------------------------------------------------
 // PROTOCOL-HTTP2 "HTTP2 Transport Mapping": RST_STREAM codes, at every point of a call.
 @test
 fn a_stream_reset_maps_by_its_code_at_every_point_of_a_call(
@@ -665,7 +661,6 @@ fn a_stream_reset_maps_by_its_code_at_every_point_of_a_call(
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------
 // "HTTP to gRPC Status Code Mapping": a response without grpc-status.
 @test
 fn an_http_status_without_grpc_status_maps_by_the_table(tasks: Tasks) -> Result[(), String] waits {
@@ -699,7 +694,6 @@ fn an_http_status_without_grpc_status_maps_by_the_table(tasks: Tasks) -> Result[
     expect("200 text/html", stream_call(tasks, world, headers(html, false)), Unknown, 0)
 }
 
-// ---------------------------------------------------------------------------------------
 // GOAWAY (RFC 9113 §6.8) below the call's stream: the server did not process it.
 @test
 fn goaway_below_the_stream_is_unavailable(tasks: Tasks) -> Result[(), String] waits {
@@ -709,8 +703,6 @@ fn goaway_below_the_stream_is_unavailable(tasks: Tasks) -> Result[(), String] wa
     expect("GOAWAY(last 0)", stream_call(tasks, world, going), Unavailable, 0)
 }
 
-// ---------------------------------------------------------------------------------------
-// Deadlines on the virtual clock.
 @test
 fn a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes(
     tasks: Tasks,
@@ -760,8 +752,6 @@ fn a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes(
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------
-// Local refusals and cancellation.
 @test
 fn refusals_reset_the_stream_and_bad_metadata_opens_none(tasks: Tasks) -> Result[(), String] waits {
     let world = law_world(tasks)

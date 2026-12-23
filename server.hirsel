@@ -91,8 +91,6 @@ pub opaque type App[S: shareable + send]: shareable + send {
     message_max: u64
 }
 
-// ---------------------------------------------------------------------------------------
-// Response heads.
 fn fields_for(st: Status, extra: u64) -> h2.hpack.Fields {
     let mut room: u64 = 256 + string.byte_len(st.message) * 3 + extra
     for i in 0u64 .. list.len(st.metadata) {
@@ -178,8 +176,6 @@ fn response_head(md: List[(String, Bytes)]) -> h2.hpack.Fields {
     take f
 }
 
-// ---------------------------------------------------------------------------------------
-// Streams.
 fn server_status(e: h2.conn.Error) -> Status {
     match e {
         Timeout => text(DeadlineExceeded, "deadline exceeded"),
@@ -453,8 +449,6 @@ fn end_call(mut s: ServerStream, take st: Status) waits {
     }
 }
 
-// ---------------------------------------------------------------------------------------
-// One request.
 fn find_method[S](r: Router[S], path: Bytes) -> Option[u64] {
     for i in 0u64 .. list.len(r.paths) {
         if string.as_bytes(r.paths[i]) == path {

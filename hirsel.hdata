@@ -2,7 +2,7 @@ pkg_v1.Workspace(
     members: ["server"],
     root_package: Some(Package(
         name: "hirsel.ai/grpc",
-        version: "2.0.1",
+        version: "2.0.2",
         min_hirsel: "0.6.0",
         description: Some(
             "gRPC over HTTP/2 for Hirsel: a bytes-level client and server on hirsel.ai/h2",
