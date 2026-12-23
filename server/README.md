@@ -4,6 +4,10 @@ gRPC server groups for Hirsel: [`hirsel.ai/grpc`](../README.md) in bounded units
 through [`hirsel.ai/h2_server`](https://github.com/hirsel-lang/h2/tree/main/server). It needs
 `Cores` and `Stderr` besides the rights of `grpc`.
 
+A program adds three packages: this one, [`grpc`](../README.md#which-package-to-add) for its
+router and handlers, and `h2_server` for `ServerLimits` and `Control`. A client needs none of
+this and adds `grpc` and `h2`.
+
 ```
 pub fn serve[X: cross, S: shareable + send](take listeners: List[Listener], clock: Clock,
     tasks: Tasks, err: Stderr, take identities: List[std.https.Identity],
