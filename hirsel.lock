@@ -19,7 +19,7 @@ pkg_v1.Lock(
             kind: Published(
                 version: "5.0.0",
                 root: "sha256:edf1a0f14397c7eb2d0f471ff595cac77cb259971be9c10d627aee643f723f6b",
-                source: Git(url: "https://github.com/hirsel-lang/h2", rev: "15f1b9a3a0f734d3fa6d16c8ff9aaee6634df50a"),
+                source: Git(url: "https://github.com/hirsel-lang/h2", rev: "054b678bb4d62615d23449e9472bfbd05ed470ef"),
             ),
             edges: ["hirsel.ai/http_wire@1", "std@1"],
         )),
@@ -27,7 +27,7 @@ pkg_v1.Lock(
             kind: Published(
                 version: "1.0.0",
                 root: "sha256:b2d04ad0cf82c63bfb5859d67d0ed05dc3896738632ba2b71b9019263d9f89fa",
-                source: Git(url: "https://github.com/hirsel-lang/h2", rev: "15f1b9a3a0f734d3fa6d16c8ff9aaee6634df50a", dir: Some("server")),
+                source: Git(url: "https://github.com/hirsel-lang/h2", rev: "054b678bb4d62615d23449e9472bfbd05ed470ef", dir: Some("server")),
             ),
             edges: ["hirsel.ai/h2@5", "std@1"],
         )),
