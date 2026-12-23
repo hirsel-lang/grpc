@@ -1,0 +1,61 @@
+pkg_v1.Package(
+    name: "hirsel.ai/grpc_server",
+    version: "1.0.0",
+    min_hirsel: "0.6.0",
+    description: Some("gRPC server groups with bounded units on several cores."),
+    topics: Some(["grpc", "rpc", "server", "networking"]),
+    charge: ChargeV1,
+    sources: [("server.hirsel", "grpc_server")],
+    dependencies: [
+        ("std", Toolchain(package: "std", major: 1, authority: [])),
+        (
+            "grpc",
+            Path(
+                package: "hirsel.ai/grpc",
+                major: 2,
+                path: "..",
+                authority: [Net, Clock, Tasks],
+            ),
+        ),
+        (
+            "h2",
+            Published(
+                package: "hirsel.ai/h2",
+                major: 5,
+                root: "sha256:edf1a0f14397c7eb2d0f471ff595cac77cb259971be9c10d627aee643f723f6b",
+                locator: Git(
+                    url: "https://github.com/hirsel-lang/h2",
+                    rev: "15f1b9a3a0f734d3fa6d16c8ff9aaee6634df50a",
+                    reference: None,
+                    dir: None,
+                ),
+                authority: [Net, Clock, Tasks, Secret],
+            ),
+        ),
+        (
+            "h2_server",
+            Published(
+                package: "hirsel.ai/h2_server",
+                major: 1,
+                root: "sha256:b2d04ad0cf82c63bfb5859d67d0ed05dc3896738632ba2b71b9019263d9f89fa",
+                locator: Git(
+                    url: "https://github.com/hirsel-lang/h2",
+                    rev: "15f1b9a3a0f734d3fa6d16c8ff9aaee6634df50a",
+                    reference: None,
+                    dir: Some("server"),
+                ),
+                authority: [Net, Clock, Tasks, Secret, Cores, Stderr],
+            ),
+        ),
+    ],
+    tests: Some(Tests(
+        sources: [("server_laws.hirsel", "laws")],
+        root_limit: Some(67108864),
+        grants: [
+            Tasks,
+            Net(Listen(cidr: "127.0.0.1/32", first_port: 0, last_port: 65535)),
+            Net(Connect(cidr: "127.0.0.1/32", first_port: 1, last_port: 65535)),
+        ],
+        runs: [],
+    )),
+)

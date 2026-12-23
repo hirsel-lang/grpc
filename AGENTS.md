@@ -2,7 +2,9 @@
 
 - Write "Hirsel" in prose. Commits use the maintainer's identity only and carry no AI
   attribution or trailers.
-- Check every change with `hirsel test . --all --frozen --grant Tasks`. CI
+- Check every change with `hirsel test . --all --frozen --grant Tasks --grant Net`, and the same
+  for `server`. `grpc` must reach only Net, Clock and Tasks; what needs Cores or Stderr
+  belongs in `server/` (`hirsel.ai/grpc_server`). CI
   (`.github/workflows/laws.yml`) runs the laws, audits a packed consumer with the
   shared consumer tool, then installs grpc-go, tonic and grpcurl at their pins and runs
   `tools/interop`.

@@ -1,6 +1,6 @@
-// A consumer of the packed package: one unary call over std.sim's network and clock,
-// first to serve_connection and then to serve. The handler gets its data through the
-// state given to the server, as every handler does. The consumer job builds and runs this
+// A consumer of the packed package: one unary call over std.sim's network and clock to
+// serve_connection, which needs neither Cores nor Stderr. The handler gets its data through
+// the state given to the server, as every handler does. The consumer job builds and runs this
 // and audits its authority card.
 type App: shareable + send {
     greeting: String
@@ -43,53 +43,23 @@ fn sim_network(take link: SimLink) waits {
 type ServerJob: send {
     listener: Listener,
     clock: Clock,
-    tasks: Tasks,
-    /// Through serve, which accepts connections; else serve_connection on one socket.
-    accepting: bool,
-    control: h2.conn.Control,
+    tasks: Tasks
 }
 
-fn make(take _seed: u64, _index: u64) -> Option[(grpc.ServerConfig, grpc.Router[App], App)] waits {
+fn run_server(take job: ServerJob) -> Result[(), h2.conn.Error] waits {
+    let ServerJob(listener: take l, clock, tasks) = take job
     let mut routes: grpc.Router[App] = grpc.router()
     grpc.unary_method(mut routes, "/demo.Greeter/Greet", greet)
     let app = App(greeting: string.from("hello"))
     let mut cfg = grpc.server_config()
     cfg.connection.task_bytes = 8388608
-    Some((take cfg, take routes, take app))
-}
-
-fn run_server(take job: ServerJob) -> Result[(), h2.conn.Error] waits {
-    let (err, _) = provide.stderr(bytes 0, None)
-    let ServerJob(listener: take l, clock, tasks, accepting, control: take control) = take job
-    if accepting {
-        let limits = h2.conn.ServerLimits(
-            units: 2,
-            unit_bytes: 12582912,
-            connections_per_unit: 1,
-            queue_per_unit: 1,
-            startup_ns: 1000000000,
-            drain_ns: 1000000000,
-        )
-        return grpc.serve(
-            [take l],
-            clock,
-            tasks,
-            err,
-            list.new(),
-            limits,
-            take control,
-            [0u64, 1u64],
-            make,
-        )
-    }
-    let (take cfg, take routes, take app) = option.unwrap(make(0, 0))
     let mut listener = take l
     let (take socket, _) = match host.accept(mut listener, Never) {
         Ok(take accepted) => take accepted,
         Error(e) => return Error(Net(e)),
     }
     let (take r, take w) = net.split(take socket)
-    grpc.serve_connection(tasks, clock, err, take r, take w, take routes, take app, cfg)
+    grpc.serve_connection(tasks, clock, None, take r, take w, take routes, take app, cfg)
 }
 
 fn ask(n: Net, tasks: Tasks, clock: Clock, addr: Addr) -> Result[Bytes, grpc.Status] waits {
@@ -104,7 +74,7 @@ fn ask(n: Net, tasks: Tasks, clock: Clock, addr: Addr) -> Result[Bytes, grpc.Sta
     answer
 }
 
-fn served(tasks: Tasks, reserved: Cores, accepting: bool) -> Result[(), Exit] waits {
+pub fn main(tasks: Tasks) -> Result[(), Exit] waits {
     let (take initial, clock) = std.sim.world.new(7, 0, 0)
     let mut world = take initial
     let plan = std.sim.world.detach(mut world)
@@ -119,39 +89,21 @@ fn served(tasks: Tasks, reserved: Cores, accepting: bool) -> Result[(), Exit] wa
     let Ok((take listener, addr)) = host.listen(n, Addr(ip: V4(127, 0, 0, 1), port: 0), 1) else {
         return Error(Exit(status: 1))
     }
-    let (take ready, take started): (Sender[()], Receiver[()]) = channel.new(1)
-    let (take stop, take rx): (Sender[Until], Receiver[Until]) = channel.new(1)
-    let control = h2.conn.Control(
-        cores: Some(result.unwrap(cores.split(reserved, 2))),
-        ready: take ready,
-        stop: take rx,
-    )
     let server = task.spawn(
         tasks,
         bytes 33554432,
-        ServerJob(listener: take listener, clock, tasks, accepting, control: take control),
+        ServerJob(listener: take listener, clock, tasks),
         run_server,
     )
-    if accepting {
-        result.unwrap(channel.receive(started))
-    }
     let Ok(take body) = ask(n, tasks, clock, addr) else {
         return Error(Exit(status: 2))
     }
     if body != b"hello world" {
         return Error(Exit(status: 3))
     }
-    if accepting {
-        result.unwrap(channel.send(stop, Never))
-    }
     if let Ok(Ok(())) = task.join(take server) {} else {
         return Error(Exit(status: 4))
     }
     let _ = (take ticker, take link)
     Ok(())
-}
-
-pub fn main(tasks: Tasks, reserved: Cores) -> Result[(), Exit] waits {
-    served(tasks, reserved, false)?
-    served(tasks, reserved, true)
 }

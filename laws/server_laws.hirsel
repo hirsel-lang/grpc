@@ -120,7 +120,7 @@ fn one_then_aborted(
 }
 
 type ServeJob: send {
-    err: Stderr,
+    failures: Option[core.Client[h2.conn.HandlerFailure]],
     listener: Listener,
     clock: Clock,
     tasks: Tasks,
@@ -128,7 +128,7 @@ type ServeJob: send {
 }
 
 fn serve_one(take job: ServeJob) -> Result[(), h2.conn.Error] waits {
-    let ServeJob(err, listener: take l, clock, tasks, message_max) = take job
+    let ServeJob(failures: take failures, listener: take l, clock, tasks, message_max) = take job
     let mut listener = take l
     let Ok((take socket, _)) = host.accept(mut listener, Never) else {
         return Error(Closed)
@@ -153,7 +153,7 @@ fn serve_one(take job: ServeJob) -> Result[(), h2.conn.Error] waits {
     grpc.serve_connection(
         tasks,
         clock,
-        err,
+        take failures,
         take r,
         take w,
         take routes,
@@ -214,16 +214,15 @@ fn exchange(
     frames: Bytes,
     message_max: u64,
 ) -> Result[Reply, String] waits {
-    let (err, _) = provide.stderr(bytes 0, None)
-    exchange_with_err(tasks, world, frames, message_max, err)
+    exchange_reported(tasks, world, frames, message_max, None)
 }
 
-fn exchange_with_err(
+fn exchange_reported(
     tasks: Tasks,
     world: LawWorld,
     frames: Bytes,
     message_max: u64,
-    err: Stderr,
+    take failures: Option[core.Client[h2.conn.HandlerFailure]],
 ) -> Result[Reply, String] waits {
     let Ok(
         (take listener, addr),
@@ -234,7 +233,13 @@ fn exchange_with_err(
     let server = task.spawn(
         tasks,
         bytes 16777216,
-        ServeJob(err, listener: take listener, clock: world.clock, tasks, message_max),
+        ServeJob(
+            failures: take failures,
+            listener: take listener,
+            clock: world.clock,
+            tasks,
+            message_max,
+        ),
         serve_one,
     )
     let Ok(take socket) = host.connect(world.net, addr, Never) else {
@@ -711,19 +716,30 @@ fn a_handlers_status_text_and_metadata_are_encoded_and_its_failure_is_hidden(
     }
     // A handler that fails: INTERNAL with a fixed message, never the failure's text.
     let broken_head = request_head("POST", "/law.Echo/Broken", "application/grpc", no_extra())
-    let (err, take captured) = std.sim.io.start_capture_stderr(tasks, bytes 65536, 4096, None)
+    let (
+        take failures,
+        take reported,
+    ): (
+        core.Client[h2.conn.HandlerFailure],
+        core.Inbox[h2.conn.HandlerFailure],
+    ) = result.unwrap(conn.new(1, bytes 0))
     let Ok(
         failed,
-    ) = exchange_with_err(tasks, world, unary_frames(broken_head, ping()), 4194304, err) else {
+    ) = exchange_reported(
+        tasks,
+        world,
+        unary_frames(broken_head, ping()),
+        4194304,
+        Some(take failures),
+    ) else {
         return fail("failed handler", "no reply")
     }
     let _ = take world
-    let report = result.unwrap(string.from_utf8(result.unwrap(task.join(take captured))))
-    if !std.string.starts_with(report, "HTTP/2 handler status=INTERNAL reason=Fail@")
-        || std.string.contains(report, "secret")
-        || std.string.contains(report, "/law.Echo")
-        || std.string.contains(report, "ping") {
-        return fail("failed handler", "wrong diagnostic status or private data in the report")
+    let Ok(report) = conn.receive(reported) else {
+        return fail("failed handler", "the failure was not reported")
+    }
+    if report.reason != Application || report.status != InternalStatus {
+        return fail("failed handler", "the report gives another reason or status")
     }
     if list.len(failed.heads) != 1
         || !failed.head_ends[0]
@@ -814,493 +830,5 @@ fn ping_abuse_and_a_reset_flood_end_the_connection_calm(tasks: Tasks) -> Result[
     if host.mono_ns(world.clock) >= HANDLER_WAKE {
         return fail("reset flood", "a reset handler ran to its end")
     }
-    Ok(())
-}
-
-// ---------------------------------------------------------------------------------------
-// Large messages through grpc.serve with default options. A server lends half of its
-// budget, at most 8 MiB of it to one connection, and a 4 MiB message needs 8 MiB: once
-// received and once decoded.
-const MIB: u64 = 1048576
-
-/// Copies the message while it holds it, as decoding one large bytes field does.
-fn decoded(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
-    let field: Bytes = clone(request)
-    measure(state, field, ctx)
-}
-
-/// Fails with the request and its copy in hand.
-fn decoded_and_broken(
-    state: Laws,
-    request: Bytes,
-    ctx: grpc.Context,
-) -> Result[Bytes, grpc.Status] {
-    let field: Bytes = clone(request)
-    core.fail("the handler fails with \(list.len(field)) bytes")
-}
-
-type LargeServer: send {
-    listener: Listener,
-    clock: Clock,
-    tasks: Tasks,
-    limits: h2.conn.ServerLimits,
-    control: h2.conn.Control,
-}
-
-fn large_routes(
-    take clock: Clock,
-    index: u64,
-) -> Option[(grpc.ServerConfig, grpc.Router[Laws], Laws)] waits {
-    let mut routes: grpc.Router[Laws] = grpc.router()
-    grpc.unary_method(mut routes, "/law.Large/Decoded", decoded)
-    grpc.unary_method(mut routes, "/law.Large/Broken", decoded_and_broken)
-    grpc.stream_method(mut routes, "/law.Large/Hoard", hoard)
-    Some((grpc.server_config(), take routes, Laws(clock, page: list.new())))
-}
-
-fn serve_large(take job: LargeServer) -> Result[(), h2.conn.Error] waits {
-    let LargeServer(listener: take l, clock, tasks, limits, control: take control) = take job
-    let mut seeds: List[Clock] = list.new()
-    for _ in 0u64 .. limits.units {
-        list.push(mut seeds, clock)
-    }
-    let (err, _) = provide.stderr(bytes 0, None)
-    grpc.serve(
-        [take l],
-        clock,
-        tasks,
-        err,
-        list.new(),
-        limits,
-        take control,
-        take seeds,
-        large_routes,
-    )
-}
-
-// A TCP packet in flight is invisible to clock.idle. Keep time still until the
-// peer has seen the frame that starts the timed part of the law.
-type Loopback {
-    clock: Clock,
-    net: Net,
-    advance: Sender[u64],
-    done: Receiver[()],
-    ticker: Task[()]
-}
-
-fn tick_loopback(take job: (ClockHand, Receiver[u64], Sender[()])) waits {
-    let (take initial, take requests, take done) = take job
-    let mut hand = take initial
-    let mut now = 0u64
-    while let Ok(until) = channel.receive(requests) {
-        while now < until {
-            now = match core.clock.idle(mut hand) {
-                Some(at) => std.order.min(at, until),
-                None => until,
-            }
-            core.clock.advance_to(mut hand, now)
-        }
-        let _ = core.clock.idle(mut hand)
-        if let Error(_) = channel.send(done, ()) {
-            return
-        }
-    }
-}
-
-fn loopback(tasks: Tasks, n: Net) -> Loopback {
-    let (clock, take hand) = provide.clock(0, 0)
-    let (take advance, take requests): (Sender[u64], Receiver[u64]) = channel.new(1)
-    let (take reply, take done): (Sender[()], Receiver[()]) = channel.new(1)
-    let ticker = task.spawn(
-        tasks,
-        bytes 65536,
-        (take hand, take requests, take reply),
-        tick_loopback,
-    )
-    Loopback(clock, net: n, advance: take advance, done: take done, ticker: take ticker)
-}
-
-fn advance(world: Loopback, by: u64) waits {
-    result.unwrap(channel.send(world.advance, host.mono_ns(world.clock) + by))
-    result.unwrap(channel.receive(world.done))
-}
-
-type Large {
-    server: Task[Result[(), h2.conn.Error]],
-    world: Loopback,
-    addr: Addr
-}
-
-fn start_large(tasks: Tasks, n: Net, unit_bytes: u64) -> Result[Large, String] waits {
-    start_large_group(tasks, n, unit_bytes, 1, 4)
-}
-
-fn start_large_group(
-    tasks: Tasks,
-    n: Net,
-    unit_bytes: u64,
-    units: u64,
-    connections_per_unit: u64,
-) -> Result[Large, String] waits {
-    let world = loopback(tasks, n)
-    let Ok(
-        (take listener, addr),
-    ) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0), 4) else {
-        return Error("the law listener could not listen")
-    }
-    let (take ready, take started): (Sender[()], Receiver[()]) = channel.new(1)
-    let (take _stop, take rx): (Sender[Until], Receiver[Until]) = channel.new(1)
-    let control = h2.conn.Control(cores: None, ready: take ready, stop: take rx)
-    let limits = h2.conn.ServerLimits(
-        units,
-        unit_bytes,
-        connections_per_unit,
-        // The laws open connections back to back; a socket beyond the queue is closed.
-        queue_per_unit: connections_per_unit,
-        startup_ns: 5000000000,
-        drain_ns: 2000000000,
-    )
-    let server = task.spawn(
-        tasks,
-        bytes units * unit_bytes + MIB,
-        LargeServer(
-            listener: take listener,
-            clock: world.clock,
-            tasks,
-            limits,
-            control: take control,
-        ),
-        serve_large,
-    )
-    if let Error(_) = channel.receive(started) {
-        return Error("the large message server did not start")
-    }
-    Ok(Large(server: take server, world: take world, addr))
-}
-
-fn stop_large(take l: Large) waits {
-    let Large(server: take server, world: take world, ..) = take l
-    let mut child = take server
-    task.cancel(mut child)
-    let _ = task.join(take child)
-    let _ = take world
-}
-
-fn large_channel(l: Large, tasks: Tasks) -> Result[grpc.Channel, String] waits {
-    let mut cfg = grpc.channel_config()
-    cfg.tls = false
-    let target = h2.conn.Target(addr: l.addr, name: string.from("law.test"), trust: System)
-    match grpc.channel(l.world.net, tasks, l.world.clock, target, cfg, Never) {
-        Ok(take ch) => Ok(take ch),
-        Error(_) => Error("the server refused a new connection"),
-    }
-}
-
-/// The page's length and last byte come back from /law.Large/Decoded.
-fn arrives(ch: grpc.Channel, page: Bytes, step: String) -> Result[(), String] waits {
-    let mut want: Bytes = list.new()
-    put_u32(mut want, list.len(page))
-    list.push(mut want, page[list.len(page) - 1])
-    match grpc.unary(ch, "/law.Large/Decoded", page, grpc.call_options()) {
-        Ok(got) => if got == want {
-            Ok(())
-        } else {
-            fail(step, "another message arrived")
-        },
-        Error(st) => fail(step, st.message),
-    }
-}
-
-@test
-fn a_four_mebibyte_message_arrives_and_decodes_and_its_room_comes_back(
-    tasks: Tasks,
-    n: Net,
-) -> Result[(), String] waits {
-    // Half of 16 MiB: each large message needs everything the server lends.
-    let l = start_large(tasks, n, 16 * MIB)?
-    let page = page_bytes(4 * MIB)
-    let a = large_channel(l, tasks)?
-    // Around what a handler holds without borrowing, once and twice.
-    let mut size: u64 = 27000
-    while size <= 72000 {
-        arrives(a, page_bytes(size), sized("a message", size))?
-        size += 3000
-    }
-    arrives(a, page, "the first message")?
-    arrives(a, page, "after a handler that returned")?
-    match grpc.unary(a, "/law.Large/Broken", page, grpc.call_options()) {
-        Error(st) => if st.code != Internal {
-            return fail("a handler that fails", st.message)
-        },
-        Ok(_) => return fail("a handler that fails", "answered"),
-    }
-    arrives(a, page, "after a handler that failed")?
-    grpc.close(take a, Never)
-    let b = large_channel(l, tasks)?
-    arrives(b, page, "after a connection that closed")?
-    let _ = take b
-    stop_large(take l)
-    Ok(())
-}
-
-@test
-fn fresh_connections_decode_four_mebibytes_after_failures_across_units(
-    tasks: Tasks,
-    n: Net,
-) -> Result[(), String] waits {
-    let l = start_large_group(tasks, n, 16 * MIB, 2, 2)?
-    let page = page_bytes(4 * MIB)
-    for _ in 0u64 .. 6 {
-        let ch = large_channel(l, tasks)?
-        match grpc.unary(ch, "/law.Large/Broken", page, grpc.call_options()) {
-            Error(st) => if st.code != Internal {
-                return fail("a failing call on a fresh connection", st.message)
-            },
-            Ok(_) => return Error("the failing handler returned a message"),
-        }
-        grpc.close(take ch, Never)
-    }
-    for _ in 0u64 .. 2 {
-        let ch = large_channel(l, tasks)?
-        arrives(ch, page, "after more failed calls than connection slots")?
-        grpc.close(take ch, Never)
-    }
-    stop_large(take l)
-    Ok(())
-}
-
-@test
-fn a_call_waits_for_its_connections_room_while_another_ones_calls_go_on(
-    tasks: Tasks,
-    n: Net,
-) -> Result[(), String] waits {
-    // Half of 24 MiB: 8 MiB for one connection and 4 MiB for the others.
-    let l = start_large(tasks, n, 24 * MIB)?
-    let page = page_bytes(4 * MIB)
-    let a = large_channel(l, tasks)?
-    let b = large_channel(l, tasks)?
-    let Ok(take opened) = grpc.open(a, "/law.Large/Hoard", grpc.call_options()) else {
-        return Error("the hoarding call did not open")
-    }
-    let mut held = take opened
-    for i in 0u64 .. 2 {
-        if let Error(st) = grpc.send(mut held, page) {
-            return fail("a message within the connection's room", st.message)
-        }
-    }
-    // The same connection has nothing left to borrow, so its next call waits until its
-    // deadline; the other connection has.
-    let mut soon = grpc.call_options()
-    soon.deadline_ns = Some(host.mono_ns(l.world.clock) + 2000000000)
-    result.unwrap(channel.send(l.world.advance, option.unwrap(soon.deadline_ns)))
-    match grpc.unary(a, "/law.Large/Decoded", page, soon) {
-        Error(st) => if st.code != DeadlineExceeded {
-            return fail("a connection over its room", st.message)
-        },
-        Ok(_) => return fail("a connection over its room", "answered"),
-    }
-    result.unwrap(channel.receive(l.world.done))
-    arrives(a, b"small", "a small message on the full connection")?
-    arrives(b, list.slice(page, 0, 2 * MIB), "a large message on another connection")?
-    grpc.cancel(take held)
-    arrives(a, page, "after the call that held the room")?
-    let _ = (take a, take b)
-    stop_large(take l)
-    Ok(())
-}
-
-/// Sends /law.Large/Decoded the page on each of count streams of one connection at once, a
-/// frame of each in turn as far as the windows go, but only the first MiB on stream stalled.
-/// Returns the last byte of each grpc-status, in stream order.
-fn calls_at_once(l: Large, count: u32, page: Bytes, stalled: u32) -> Result[Bytes, String] waits {
-    let Ok(take socket) = host.connect(l.world.net, l.addr, Never) else {
-        return Error("the uploading client could not connect")
-    }
-    let (take r, take w) = net.split(take socket)
-    let mut reader = take r
-    let mut writer = take w
-    let mut start: Bytes = own(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
-    list.append(mut start, raw_frame(4, 0, 0, b""))
-    list.append(mut start, raw_frame(4, 1, 0, b""))
-    let head = request_head("POST", "/law.Large/Decoded", "application/grpc", no_extra())
-    let body = message(page)
-    let mut sent: List[u64] = list.new()
-    let mut windows: List[u64] = list.new()
-    let mut statuses: Bytes = list.new()
-    for i in 0u32 .. count {
-        list.append(mut start, raw_frame(HEADERS, 4, 2 * i + 1, head))
-        list.push(mut sent, 0)
-        list.push(mut windows, 65535)
-        list.push(mut statuses, 0)
-    }
-    if let Error(_) = write_all(mut writer, start, Never) {
-        return Error("the uploading client could not write")
-    }
-    let mut d = h2.hpack.decoder(4096)
-    let mut window: u64 = 65535
-    let mut answered: u64 = 0
-    while answered < int.widen(count) {
-        let mut wrote = false
-        for i in 0u64 .. int.widen(count) {
-            let stream: u32 = 2 * int.truncate(i) + 1
-            let end = if stream == stalled {
-                MIB
-            } else {
-                list.len(body)
-            }
-            let room = std.order.min(window, std.order.min(windows[i], 16384))
-            let n = std.order.min(room, end - sent[i])
-            if statuses[i] != 0 || n == 0 {
-                continue
-            }
-            let to = sent[i] + n
-            let last: u8 = if to == list.len(body) {
-                1
-            } else {
-                0
-            }
-            let frame = raw_frame(DATA, last, stream, list.slice(body, sent[i], to))
-            if let Error(_) = write_all(mut writer, frame, Never) {
-                return Error("the uploading connection ended")
-            }
-            if stream == stalled && to == MIB {
-                if let Error(_) = write_all(mut writer, raw_frame(6, 0, 0, b"stopping"), Never) {
-                    return Error("the stalled sender could not synchronize")
-                }
-            }
-            sent[i] = to
-            windows[i] -= n
-            window -= n
-            wrote = true
-        }
-        if wrote {
-            continue
-        }
-        let Ok(take f) = read_frame(mut reader, l.world.clock) else {
-            return Error("the uploading connection ended")
-        }
-        if f.kind == 6 && f.flags == 1 && f.payload == b"stopping" {
-            advance(l.world, 40000000000)
-        }
-        if f.kind == GOAWAY {
-            return Error("GOAWAY on the uploading connection")
-        }
-        if f.kind == 8 {
-            let more: u32 = list.word_be(f.payload, 0)
-            if f.stream == 0 {
-                window += int.widen(more)
-            } else {
-                windows[int.widen(f.stream / 2)] += int.widen(more)
-            }
-        }
-        if f.kind == HEADERS {
-            let mut fields = result.unwrap(h2.hpack.fields(4096, 32))
-            let Ok(
-                _,
-            ) = h2.hpack.decode(mut d, f.payload, 0, list.len(f.payload), 65536, mut fields) else {
-                return Error("the server's HEADERS did not decode")
-            }
-            if let Some(at) = h2.hpack.find(fields, b"grpc-status") {
-                let status = h2.hpack.value(fields, at)
-                statuses[int.widen(f.stream / 2)] = status[list.len(status) - 1]
-                answered += 1
-            }
-        }
-    }
-    let _ = (take reader, take writer)
-    Ok(take statuses)
-}
-
-// Room for one 4 MiB message at a time: calls that half receive theirs would wait forever.
-@test
-fn sixteen_large_calls_at_once_on_one_connection_all_finish(
-    tasks: Tasks,
-    n: Net,
-) -> Result[(), String] waits {
-    let l = start_large(tasks, n, 16 * MIB)?
-    let begun = host.mono_ns(l.world.clock)
-    let got = calls_at_once(l, 16, page_bytes(4 * MIB), 0)?
-    if got != b"0000000000000000" {
-        return fail("sixteen calls", result.unwrap(string.from_utf8(got)))
-    }
-    // A call waiting for a timer here would never finish.
-    if host.mono_ns(l.world.clock) != begun {
-        return fail("sixteen calls", "one waited for a timer, not for its turn")
-    }
-    stop_large(take l)
-    Ok(())
-}
-
-// The third call sends a quarter of its message and no more. It is refused
-// (RESOURCE_EXHAUSTED, 8), and every other call is answered.
-@test
-fn a_sender_that_stops_loses_the_room_others_wait_for(
-    tasks: Tasks,
-    n: Net,
-) -> Result[(), String] waits {
-    let l = start_large(tasks, n, 16 * MIB)?
-    let begun = host.mono_ns(l.world.clock)
-    let got = calls_at_once(l, 8, page_bytes(4 * MIB), 5)?
-    if got != b"00800000" {
-        return fail("a sender that stops", result.unwrap(string.from_utf8(got)))
-    }
-    if host.mono_ns(l.world.clock) - begun > 40000000000 {
-        return fail("a sender that stops", "held the others up for more than 40 s")
-    }
-    stop_large(take l)
-    Ok(())
-}
-
-/// A connection that announces 4 MiB on each of eight streams and sends none of it, once
-/// the server has read all of that.
-fn announce(l: Large) -> Result[(ReadHalf, WriteHalf), String] waits {
-    let Ok(take socket) = host.connect(l.world.net, l.addr, Never) else {
-        return Error("the announcing client could not connect")
-    }
-    let (take r, take w) = net.split(take socket)
-    let mut reader = take r
-    let mut writer = take w
-    let mut frames: Bytes = own(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
-    list.append(mut frames, raw_frame(4, 0, 0, b""))
-    list.append(mut frames, raw_frame(4, 1, 0, b""))
-    let head = request_head("POST", "/law.Large/Hoard", "application/grpc", no_extra())
-    for i in 0u32 .. 8 {
-        list.append(mut frames, raw_frame(HEADERS, 4, 2 * i + 1, head))
-        list.append(mut frames, raw_frame(DATA, 0, 2 * i + 1, b"\x00\x00\x40\x00\x00"))
-    }
-    list.append(mut frames, raw_frame(6, 0, 0, b"announce"))
-    if let Error(_) = write_all(mut writer, frames, Never) {
-        return Error("the announcing client could not write")
-    }
-    loop {
-        let Ok(take f) = read_frame(mut reader, l.world.clock) else {
-            return Error("the announcing connection ended")
-        }
-        if f.kind == HEADERS {
-            return Error("a message that may still come was refused")
-        }
-        if f.kind == 6 {
-            return Ok((take reader, take writer))
-        }
-    }
-}
-
-// Five bytes announce a message, so what they borrow a client could keep from everyone.
-@test
-fn announced_messages_that_never_come_leave_a_large_message_its_room(
-    tasks: Tasks,
-    n: Net,
-) -> Result[(), String] waits {
-    // Half of 24 MiB is lent: 12 MiB for the 64 MiB announced and the 8 MiB needed.
-    let l = start_large(tasks, n, 24 * MIB)?
-    let b = large_channel(l, tasks)?
-    let first = announce(l)?
-    let second = announce(l)?
-    arrives(b, page_bytes(4 * MIB), "another connection's 4 MiB")?
-    arrives(b, b"small", "another connection's small message")?
-    let c = large_channel(l, tasks)?
-    arrives(c, page_bytes(4 * MIB), "a new connection's 4 MiB")?
-    let _ = (take first, take second, take b, take c)
-    stop_large(take l)
     Ok(())
 }

@@ -1,0 +1,55 @@
+// grpc on h2_server: one router and its state in each unit of a server group.
+type UnitSeed[X: cross, S: shareable + send]: cross {
+    clock: Clock,
+    seed: X,
+    make: fn(take X, u64) -> Option[(grpc.ServerConfig, grpc.Router[S], S)] waits,
+}
+
+fn make_app[X: cross, S: shareable + send](
+    take input: UnitSeed[X, S],
+    index: u64,
+) -> Option[(h2.conn.Options, grpc.App[S])] waits {
+    let UnitSeed(clock, seed: take seed, make) = take input
+    let Some((take cfg, take routes, take state)) = make(take seed, index) else {
+        return None
+    }
+    Some(grpc.app(clock, take routes, take state, cfg))
+}
+
+/// Builds a router and shared application state in each HTTP/2 unit.
+/// The first stop deadline covers every call, connection and unit.
+pub fn serve[X: cross, S: shareable + send](
+    take listeners: List[Listener],
+    clock: Clock,
+    tasks: Tasks,
+    err: Stderr,
+    take identities: List[std.https.Identity],
+    limits: h2_server.ServerLimits,
+    take control: h2_server.Control,
+    take seeds: List[X],
+    make: fn(take X, u64) -> Option[(grpc.ServerConfig, grpc.Router[S], S)] waits,
+) -> Result[(), h2.conn.Error] waits {
+    let mut inputs: List[UnitSeed[X, S]] = list.new()
+    let mut pending = take seeds
+    list.reverse(mut pending)
+    while let Some(take seed) = list.pop(mut pending) {
+        list.push(mut inputs, UnitSeed(clock, seed: take seed, make))
+    }
+    let factory: fn(
+        take UnitSeed[X, S],
+        u64,
+    ) -> Option[(h2.conn.Options, grpc.App[S])] waits = make_app
+    let run: fn(grpc.App[S], take h2.conn.Stream) waits = grpc.handle
+    h2_server.serve(
+        take listeners,
+        clock,
+        tasks,
+        err,
+        take identities,
+        limits,
+        take control,
+        take inputs,
+        factory,
+        run,
+    )
+}

@@ -83,7 +83,8 @@ pub fn stream_method[S](
     list.push(mut r.methods, StreamMethod(h))
 }
 
-type App[S: shareable + send]: shareable + send {
+/// A router with its state, as handle takes it. For hirsel.ai/grpc_server.
+pub opaque type App[S: shareable + send]: shareable + send {
     router: Router[S],
     state: S,
     clock: Clock,
@@ -463,8 +464,22 @@ fn find_method[S](r: Router[S], path: Bytes) -> Option[u64] {
     None
 }
 
-/// The entry point h2 runs for every request stream.
-fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
+/// What an h2 server runs: its connection settings and the state for handle. For
+/// hirsel.ai/grpc_server; a program calls grpc_server.serve or serve_connection.
+pub fn app[S: shareable + send](
+    clock: Clock,
+    take routes: Router[S],
+    take state: S,
+    cfg: ServerConfig,
+) -> (h2.conn.Options, App[S]) {
+    let mut o: h2.conn.Options = clone(cfg.connection)
+    // A handler that fails is INTERNAL with a fixed message; its failure text stays here.
+    o.on_handler_failure = expiry(text(Internal, "the handler failed"))
+    (take o, App(router: take routes, state: take state, clock, message_max: cfg.message_max))
+}
+
+/// Answers one request stream. For hirsel.ai/grpc_server, as h2 runs it for every request.
+pub fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
     let mut stream = take opened
     let (head, request_ended) = match h2.conn.next(stream) {
         Ok(Head(take f, end_stream)) => (take f, end_stream),
@@ -604,78 +619,29 @@ fn unary_call[S](
     }
 }
 
-type UnitSeed[X: cross, S: shareable + send]: cross {
-    clock: Clock,
-    seed: X,
-    make: fn(take X, u64) -> Option[(ServerConfig, Router[S], S)] waits,
-}
-
-fn make_app[X: cross, S: shareable + send](
-    take input: UnitSeed[X, S],
-    index: u64,
-) -> Option[(h2.conn.Options, App[S])] waits {
-    let UnitSeed(clock, seed: take seed, make) = take input
-    let Some((take cfg, take routes, take state)) = make(take seed, index) else {
-        return None
-    }
-    let app = App(router: take routes, state: take state, clock, message_max: cfg.message_max)
-    Some((server_options(cfg), take app))
-}
-
-/// Builds a router and shared application state in each HTTP/2 unit.
-/// The first stop deadline covers every call, connection and unit.
-pub fn serve[X: cross, S: shareable + send](
-    take listeners: List[Listener],
-    clock: Clock,
-    tasks: Tasks,
-    err: Stderr,
-    take identities: List[std.https.Identity],
-    limits: h2.conn.ServerLimits,
-    take control: h2.conn.Control,
-    take seeds: List[X],
-    make: fn(take X, u64) -> Option[(ServerConfig, Router[S], S)] waits,
-) -> Result[(), h2.conn.Error] waits {
-    let mut inputs: List[UnitSeed[X, S]] = list.new()
-    let mut pending = take seeds
-    list.reverse(mut pending)
-    while let Some(take seed) = list.pop(mut pending) {
-        list.push(mut inputs, UnitSeed(clock, seed: take seed, make))
-    }
-    let factory: fn(take UnitSeed[X, S], u64) -> Option[(h2.conn.Options, App[S])] waits = make_app
-    let run: fn(App[S], take h2.conn.Stream) waits = handle
-    h2.conn.serve(
-        take listeners,
-        clock,
-        tasks,
-        err,
-        take identities,
-        limits,
-        take control,
-        take inputs,
-        factory,
-        run,
-    )
-}
-
-/// Serves gRPC on one established transport.
+/// Serves gRPC on one established transport. A handler that traps or exceeds its budget is
+/// answered INTERNAL and reported to failures. A report that finds the inbox full or gone is
+/// dropped and counted in the next one; it never holds up the connection.
 pub fn serve_connection[S: shareable + send](
     tasks: Tasks,
     clock: Clock,
-    err: Stderr,
+    take failures: Option[core.Client[h2.conn.HandlerFailure]],
     take r: ReadHalf,
     take w: WriteHalf,
     take routes: Router[S],
     take state: S,
     cfg: ServerConfig,
 ) -> Result[(), h2.conn.Error] waits {
-    let app = App(router: take routes, state: take state, clock, message_max: cfg.message_max)
+    let (take options, take served) = app(clock, take routes, take state, cfg)
     let run: fn(App[S], take h2.conn.Stream) waits = handle
-    h2.conn.serve_connection(tasks, clock, err, take r, take w, server_options(cfg), take app, run)
-}
-
-fn server_options(cfg: ServerConfig) -> h2.conn.Options {
-    let mut o: h2.conn.Options = clone(cfg.connection)
-    // A handler that fails is INTERNAL with a fixed message; its failure text stays here.
-    o.on_handler_failure = expiry(text(Internal, "the handler failed"))
-    take o
+    h2.conn.serve_connection(
+        tasks,
+        clock,
+        take failures,
+        take r,
+        take w,
+        take options,
+        take served,
+        run,
+    )
 }

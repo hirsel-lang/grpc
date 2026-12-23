@@ -1,48 +1,51 @@
-pkg_v1.Package(
-    name: "hirsel.ai/grpc",
-    version: "1.5.6",
-    min_hirsel: "0.5.0",
-    description: Some(
-        "gRPC over HTTP/2 for Hirsel: a bytes-level client and server on hirsel.ai/h2",
-    ),
-    topics: Some(["grpc", "rpc", "http2", "networking", "protocol"]),
-    charge: ChargeV1,
-    sources: [
-        ("grpc.hirsel", "grpc"),
-        ("wire.hirsel", "wire"),
-        ("client.hirsel", "grpc"),
-        ("server.hirsel", "grpc"),
-    ],
-    dependencies: [
-        ("std", Toolchain(package: "std", major: 1, authority: [])),
-        (
-            "h2",
-            Published(
-                package: "hirsel.ai/h2",
-                major: 4,
-                root: "sha256:6fd6c246a54a099f2b36bf9edb3ca752705d5fde42dac397ef5530859049ec3e",
-                locator: Git(
-                    url: "https://github.com/hirsel-lang/h2",
-                    rev: "854aee1128d05b935e167d927a32443a06b894a8",
-                    reference: None,
-                    dir: None,
-                ),
-                authority: [Net, Clock, Tasks, Secret, Cores, Stderr],
-            ),
+pkg_v1.Workspace(
+    members: ["server"],
+    root_package: Some(Package(
+        name: "hirsel.ai/grpc",
+        version: "2.0.0",
+        min_hirsel: "0.6.0",
+        description: Some(
+            "gRPC over HTTP/2 for Hirsel: a bytes-level client and server on hirsel.ai/h2",
         ),
-    ],
-    tests: Some(Tests(
+        topics: Some(["grpc", "rpc", "http2", "networking", "protocol"]),
+        charge: ChargeV1,
         sources: [
-            ("laws/wire_laws.hirsel", "laws"),
-            ("laws/client_laws.hirsel", "laws"),
-            ("laws/server_laws.hirsel", "laws"),
+            ("grpc.hirsel", "grpc"),
+            ("wire.hirsel", "wire"),
+            ("client.hirsel", "grpc"),
+            ("server.hirsel", "grpc"),
         ],
-        root_limit: Some(67108864),
-        grants: [
-            Tasks,
-            Net(Listen(cidr: "127.0.0.1/32", first_port: 0, last_port: 65535)),
-            Net(Connect(cidr: "127.0.0.1/32", first_port: 1, last_port: 65535)),
+        dependencies: [
+            ("std", Toolchain(package: "std", major: 1, authority: [])),
+            (
+                "h2",
+                Published(
+                    package: "hirsel.ai/h2",
+                    major: 5,
+                    root: "sha256:edf1a0f14397c7eb2d0f471ff595cac77cb259971be9c10d627aee643f723f6b",
+                    locator: Git(
+                        url: "https://github.com/hirsel-lang/h2",
+                        rev: "15f1b9a3a0f734d3fa6d16c8ff9aaee6634df50a",
+                        reference: None,
+                        dir: None,
+                    ),
+                    authority: [Net, Clock, Tasks, Secret],
+                ),
+            ),
         ],
-        runs: [],
+        tests: Some(Tests(
+            sources: [
+                ("laws/wire_laws.hirsel", "laws"),
+                ("laws/client_laws.hirsel", "laws"),
+                ("laws/server_laws.hirsel", "laws"),
+            ],
+            root_limit: Some(67108864),
+            grants: [
+                Tasks,
+                Net(Listen(cidr: "127.0.0.1/32", first_port: 0, last_port: 65535)),
+                Net(Connect(cidr: "127.0.0.1/32", first_port: 1, last_port: 65535)),
+            ],
+            runs: [],
+        )),
     )),
 )
