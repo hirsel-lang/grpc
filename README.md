@@ -70,13 +70,26 @@ pub fn unary_method[S](mut r: Router[S], path: String,
     h: fn(S, Bytes, Context) -> Result[Bytes, Status] waits)
 pub fn stream_method[S](mut r: Router[S], path: String,
     h: fn(S, mut ServerStream, Context) -> Result[(), Status] waits)
-pub fn serve[S: shareable + send](take listeners: List[Listener], clock: Clock, tasks: Tasks,
-    take identities: List[std.https.Identity], take r: Router[S], take state: S,
-    cfg: ServerConfig) -> Result[(), h2.conn.Error] waits
-pub fn serve_connection[S: shareable + send](tasks: Tasks, clock: Clock, take r: ReadHalf,
+pub fn serve[X: cross, S: shareable + send](take listeners: List[Listener], clock: Clock,
+    tasks: Tasks, err: Stderr, take identities: List[std.https.Identity], limits: h2.conn.ServerLimits,
+    take control: h2.conn.Control, take seeds: List[X],
+    make: fn(take X, u64) -> Option[(ServerConfig, Router[S], S)] waits)
+    -> Result[(), h2.conn.Error] waits
+pub fn serve_connection[S: shareable + send](tasks: Tasks, clock: Clock, err: Stderr, take r: ReadHalf,
     take w: WriteHalf, take routes: Router[S], take state: S, cfg: ServerConfig)
     -> Result[(), h2.conn.Error] waits
 ```
+
+Give `serve` one seed for each HTTP/2 unit. The factory receives that seed and the
+zero-based index and builds the configuration, router and state locally. Returning
+`None` aborts startup for all units. Use the capacity-one ready and stop channels
+in `h2.conn.Control` to wait for all units and drain calls by a common deadline.
+A program that calls `serve` declares a `Cores` entry parameter. Use `--grant Cores=0`
+with `control.cores = None` or grant at least one core per dedicated unit.
+
+Both server entries take `err: Stderr`. An unhandled trap or exhausted handler
+budget still returns INTERNAL. HTTP/2 reports the kind and site to the server
+at most once per kind per second, omitting request data and failure text.
 
 A handler is a plain function and captures nothing. What it needs (a clock, `Tasks`,
 clients, its tables) arrives in `state`, as with `h2.conn.serve` and `std.http.serve`. A
@@ -105,15 +118,15 @@ same way. The README of h2 has the whole rule. A client that sends just fast eno
 room for a quarter of an hour, or an hour if other calls of its connection send most of the
 bytes; `connection.handler_timeout_ns` bounds that.
 
-Under `serve` it comes from the budget of the task that calls `serve`, half of which can be
-lent: give that task at least 16 MiB for 4 MiB messages, and about 2.25 MiB for each connection
+Under `serve` each unit can lend half of `unit_bytes` to handlers. Allow at least 16 MiB
+per unit for 4 MiB messages and about 2.25 MiB for each connection
 from the three eighths that are never lent. Under `serve_connection` it is what the calling
 task has beyond `connection.task_bytes`. When other connections hold all of it, a large message
 is refused with RESOURCE_EXHAUSTED; one of up to 40,000 bytes never is.
 
 A client can start as many uploads as the server allows streams. h2 counts the flow-control
 window of each against the connection's budget, borrows what it lacks from an eighth of that
-task's budget beside the half, or from what is free of the half, and refuses a call it has no
+unit's budget beside the half, or from what is free of the half, and refuses a call it has no
 room for with REFUSED_STREAM, which clients retry.
 
 Only request messages widen the budget. A handler that needs more for its own work gets it by
@@ -201,13 +214,13 @@ gRPC's interoperability test service and its BenchmarkService written this way.
 
 ```
 ("grpc", Published(package: "hirsel.ai/grpc", major: 1, root: "sha256:…", locator: …,
-    authority: [Net, Clock, Tasks, Secret])),
+    authority: [Net, Clock, Tasks, Secret, Cores, Stderr])),
 ```
 
 `wire` and the status types reach nothing. `channel` reaches `Net`, `Clock` and `Tasks`;
 `open`, `unary` and `server_stream` reach `Clock`; `close` reaches `Tasks`.
-`serve_connection` reaches `Net`, `Clock` and `Tasks`. Only `serve` reaches `Secret`,
-through the `std.https.Identity` keys it is given. A client-only consumer still writes the
+`serve_connection` reaches `Net`, `Clock`, `Tasks` and `Stderr`. `serve` also reaches `Secret`
+for TLS and `Cores` for dedicated placement. A client-only consumer still writes the
 row above, because a binding covers every kind the package reaches.
 The consumer job audits a packed consumer against these rows exactly, with the `grpc`
 policy of the shared consumer tool in hirsel-lang/testing.

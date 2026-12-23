@@ -21,7 +21,7 @@ pkg_v1.Package(
                 major: 1,
                 root: "@GRPC_ROOT@",
                 locator: Archive("grpc.hpkg"),
-                authority: [Net, Clock, Tasks, Secret],
+                authority: [Net, Clock, Tasks, Secret, Cores, Stderr],
             ),
         ),
         (
@@ -29,14 +29,14 @@ pkg_v1.Package(
             Published(
                 package: "hirsel.ai/h2",
                 major: 4,
-                root: "sha256:1dca5e3cc1c80ea8d8dd0833da998b33762abc21f4bfd9acfed21980966f05fe",
+                root: "sha256:c39b1170e9f8768613f52846610150354cd6337cf9a13c79a8287b1d73a8f513",
                 locator: Git(
                     url: "https://github.com/hirsel-lang/h2",
-                    rev: "72617de16335d32ad05841e8863c8ea5e5d0bf87",
+                    rev: "aae4b8131c12957138748568ec349dce49b09099",
                     reference: None,
                     dir: None,
                 ),
-                authority: [Net, Clock, Tasks, Secret],
+                authority: [Net, Clock, Tasks, Secret, Cores, Stderr],
             ),
         ),
         (
@@ -50,4 +50,5 @@ pkg_v1.Package(
             ),
         ),
     ],
+    build: Some(Build(root_limit: Some(335544320))),
 )

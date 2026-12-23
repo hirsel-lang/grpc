@@ -284,10 +284,50 @@ fn sans(
     take all
 }
 
+type Announce: send {
+    ready: Receiver[()],
+    port: u16,
+    out: Stdout,
+}
+
+fn announce(take job: Announce) waits {
+    let Ok(()) = channel.receive(job.ready) else {
+        return
+    }
+    let mut line = string.new()
+    std.string.push_uint(mut line, int.widen(job.port), 10, 0, '0')
+    string.push_char(mut line, '\n')
+    result.unwrap(stdout.write(job.out, line))
+}
+
+type Seed: cross {
+    clock: Clock,
+    bench: bool,
+}
+
+fn make_server(
+    take seed: Seed,
+    _index: u64,
+) -> Option[(grpc.ServerConfig, grpc.Router[App], App)] waits {
+    let mut routes: grpc.Router[App] = grpc.router()
+    grpc_testing.test_service_register(mut routes, test_service)
+    grpc_testing.benchmark_service_register(mut routes, benchmark)
+    grpc_health_v1.health_register(mut routes, health)
+    let mut cfg = grpc.server_config()
+    if !seed.bench {
+        // The large_unary case moves a 271828-byte request and a 314159-byte response.
+        cfg.connection.task_bytes = 16777216
+        cfg.connection.handler_bytes = 4194304
+    }
+    Some((take cfg, take routes, App(clock: seed.clock)))
+}
+
 fn serve(
     n: Net,
     c: Clock,
     tasks: Tasks,
+    reserved: Cores,
+    err: Stderr,
     d: Dir,
     r: Random,
     out: Stdout,
@@ -319,21 +359,41 @@ fn serve(
     let (listener, addr) = result.unwrap(host.listen(n, Addr(ip: V4(127, 0, 0, 1), port: 0), 64))
     let mut listeners: List[Listener] = list.new()
     list.push(mut listeners, take listener)
-    let mut line = string.new()
-    std.string.push_uint(mut line, int.widen(addr.port), 10, 0, '0')
-    string.push_char(mut line, '\n')
-    result.unwrap(stdout.write(out, line))
-    let mut routes: grpc.Router[App] = grpc.router()
-    grpc_testing.test_service_register(mut routes, test_service)
-    grpc_testing.benchmark_service_register(mut routes, benchmark)
-    grpc_health_v1.health_register(mut routes, health)
-    let mut cfg = grpc.server_config()
-    if mode != "bench" {
-        // The large_unary case moves a 271828-byte request and a 314159-byte response.
-        cfg.connection.task_bytes = 16777216
-        cfg.connection.handler_bytes = 4194304
-    }
-    match grpc.serve(take listeners, c, tasks, take identities, take routes, App(clock: c), cfg) {
+    let (take ready, take started): (Sender[()], Receiver[()]) = channel.new(1)
+    let (_, take stop): (Sender[Until], Receiver[Until]) = channel.new(1)
+    let control = h2.conn.Control(
+        cores: Some(result.unwrap(cores.split(reserved, 2))),
+        ready: take ready,
+        stop: take stop,
+    )
+    let notify = task.spawn(
+        tasks,
+        bytes 65536,
+        Announce(ready: take started, port: addr.port, out),
+        announce,
+    )
+    let limits = h2.conn.ServerLimits(
+        units: 2,
+        unit_bytes: 134217728,
+        connections_per_unit: 24,
+        queue_per_unit: 8,
+        startup_ns: 10000000000,
+        drain_ns: 5000000000,
+    )
+    let bench = mode == "bench"
+    let result = grpc.serve(
+        take listeners,
+        c,
+        tasks,
+        err,
+        take identities,
+        limits,
+        take control,
+        [Seed(clock: c, bench), Seed(clock: c, bench)],
+        make_server,
+    )
+    let _ = task.join(take notify)
+    match take result {
         Ok(()) => Ok(()),
         Error(_) => Error(Exit(status: 1)),
     }
@@ -770,13 +830,15 @@ pub fn main(
     n: Net,
     c: Clock,
     tasks: Tasks,
+    reserved: Cores,
+    err: Stderr,
     d: Dir,
     r: Random,
     out: Stdout,
     argv: Args,
 ) -> Result[(), Exit] waits {
     if arg(argv, 0) == "serve" {
-        return serve(n, c, tasks, d, r, out, arg(argv, 1))
+        return serve(n, c, tasks, reserved, err, d, r, out, arg(argv, 1))
     }
     call(n, c, tasks, d, out, argv)
 }
