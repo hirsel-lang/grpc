@@ -1,6 +1,6 @@
 pkg_v1.Package(
     name: "hirsel.ai/grpc",
-    version: "1.5.0",
+    version: "1.5.1",
     min_hirsel: "0.5.0",
     description: Some(
         "gRPC over HTTP/2 for Hirsel: a bytes-level client and server on hirsel.ai/h2",
@@ -20,10 +20,10 @@ pkg_v1.Package(
             Published(
                 package: "hirsel.ai/h2",
                 major: 4,
-                root: "sha256:c39b1170e9f8768613f52846610150354cd6337cf9a13c79a8287b1d73a8f513",
+                root: "sha256:302e8c14a0da3a01e7265b8b9143869db66af8eed95b575cf10e80e62bc8a85c",
                 locator: Git(
                     url: "https://github.com/hirsel-lang/h2",
-                    rev: "aae4b8131c12957138748568ec349dce49b09099",
+                    rev: "626603f3a426993fa28653f75e8807b5750e6e1b",
                     reference: None,
                     dir: None,
                 ),
