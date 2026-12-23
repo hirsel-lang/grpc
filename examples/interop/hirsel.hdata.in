@@ -29,10 +29,10 @@ pkg_v1.Package(
             Published(
                 package: "hirsel.ai/h2",
                 major: 4,
-                root: "sha256:b2035ac3766f5505bfe6c41eae5d23b0c02d76c080bf759b58a29aca88633a54",
+                root: "sha256:0e755a594a530a213197b27603e7b48cfac121b0a0cabcc0e79768db27e07bd7",
                 locator: Git(
                     url: "https://github.com/hirsel-lang/h2",
-                    rev: "99a768f53cf55940118386684fda056d1983fe4c",
+                    rev: "d564e8e056918fd9a1f5adb56b9f1bf6ab76f9e4",
                     reference: None,
                     dir: None,
                 ),
