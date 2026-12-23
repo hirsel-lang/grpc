@@ -3,16 +3,16 @@ pkg_v1.Lock(
     packages: [
         ("hirsel.ai/grpc@1", LockRow(
             kind: Member(
-                version: "1.5.2",
+                version: "1.5.3",
                 dir: ".",
             ),
             edges: ["hirsel.ai/h2@4", "std@1"],
         )),
         ("hirsel.ai/h2@4", LockRow(
             kind: Published(
-                version: "4.9.2",
-                root: "sha256:84cf653cb36935a36e54639d91051e2e1cad17dbe42b7c2d0a70acc53fe935b7",
-                source: Git(url: "https://github.com/hirsel-lang/h2", rev: "266a1d25cf26c98e5a6234a65b233f64b353ea6c"),
+                version: "4.9.3",
+                root: "sha256:f36a8a25d1799c2e9e2292a2bd2a05b993d72f4782585ed8e5a9112d7cb71e78",
+                source: Git(url: "https://github.com/hirsel-lang/h2", rev: "00159f5bd2ad65851cb84bfebb49b60b2f15d483"),
             ),
             edges: ["hirsel.ai/http_wire@1", "std@1"],
         )),
