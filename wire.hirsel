@@ -1,9 +1,5 @@
 //! Sans-IO gRPC-over-HTTP/2 wire framing, timeouts, metadata, and status codes.
 
-// The gRPC-over-HTTP/2 wire rules that need no connection (PROTOCOL-HTTP2): message
-// framing, grpc-timeout, grpc-message percent-encoding, metadata, and the tables that turn
-// an HTTP status or an RST_STREAM code into a gRPC code. Everything here is pure.
-
 // Length-prefixed messages: a compressed flag byte, a 4-byte big-endian length, payload.
 /// gRPC's default receive limit, 4 MiB.
 pub const MESSAGE_MAX: u64 = 4194304

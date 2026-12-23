@@ -505,8 +505,7 @@ pub fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) wai
         )
         return
     }
-    // A malformed grpc-timeout is answered as grpc-go answers it: HTTP 400 carrying
-    // INTERNAL.
+    // A malformed grpc-timeout is answered with HTTP 400 carrying INTERNAL.
     let mut deadline_ns: Option[u64] = None
     if let Some(v) = field(head, b"grpc-timeout") {
         match wire.parse_timeout(v) {

@@ -1,8 +1,7 @@
 //! Bytes-level gRPC over HTTP/2 client and server built on hirsel.ai/h2.
 
-// The gRPC client (PROTOCOL-HTTP2, requests and the client's reading of responses): a
-// Channel is one HTTP/2 connection, a ClientStream one call on it. h2 owns the deadline
-// timer, RST_STREAM(CANCEL) at expiry or drop, and keepalive; this file builds no timer.
+// A Channel is one HTTP/2 connection, a ClientStream one call on it. h2 owns the deadline
+// timer, RST_STREAM(CANCEL) at expiry or drop, and keepalive.
 /// How a channel connects. tls false is prior-knowledge cleartext HTTP/2. authority is
 /// the :authority of every call; empty means the target's name.
 pub type ChannelConfig {
