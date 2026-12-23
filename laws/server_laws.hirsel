@@ -878,23 +878,71 @@ fn serve_large(take job: LargeServer) -> Result[(), h2.conn.Error] waits {
     )
 }
 
+// A TCP packet in flight is invisible to clock.idle. Keep time still until the
+// peer has seen the frame that starts the timed part of the law.
+type Loopback {
+    clock: Clock,
+    net: Net,
+    advance: Sender[u64],
+    done: Receiver[()],
+    ticker: Task[()]
+}
+
+fn tick_loopback(take job: (ClockHand, Receiver[u64], Sender[()])) waits {
+    let (take initial, take requests, take done) = take job
+    let mut hand = take initial
+    let mut now = 0u64
+    while let Ok(until) = channel.receive(requests) {
+        while now < until {
+            now = match core.clock.idle(mut hand) {
+                Some(at) => std.order.min(at, until),
+                None => until,
+            }
+            core.clock.advance_to(mut hand, now)
+        }
+        let _ = core.clock.idle(mut hand)
+        if let Error(_) = channel.send(done, ()) {
+            return
+        }
+    }
+}
+
+fn loopback(tasks: Tasks, n: Net) -> Loopback {
+    let (clock, take hand) = provide.clock(0, 0)
+    let (take advance, take requests): (Sender[u64], Receiver[u64]) = channel.new(1)
+    let (take reply, take done): (Sender[()], Receiver[()]) = channel.new(1)
+    let ticker = task.spawn(
+        tasks,
+        bytes 65536,
+        (take hand, take requests, take reply),
+        tick_loopback,
+    )
+    Loopback(clock, net: n, advance: take advance, done: take done, ticker: take ticker)
+}
+
+fn advance(world: Loopback, by: u64) waits {
+    result.unwrap(channel.send(world.advance, host.mono_ns(world.clock) + by))
+    result.unwrap(channel.receive(world.done))
+}
+
 type Large {
     server: Task[Result[(), h2.conn.Error]],
-    world: LawWorld,
+    world: Loopback,
     addr: Addr
 }
 
-fn start_large(tasks: Tasks, unit_bytes: u64) -> Result[Large, String] waits {
-    start_large_group(tasks, unit_bytes, 1, 4)
+fn start_large(tasks: Tasks, n: Net, unit_bytes: u64) -> Result[Large, String] waits {
+    start_large_group(tasks, n, unit_bytes, 1, 4)
 }
 
 fn start_large_group(
     tasks: Tasks,
+    n: Net,
     unit_bytes: u64,
     units: u64,
     connections_per_unit: u64,
 ) -> Result[Large, String] waits {
-    let world = wide_law_world(tasks)
+    let world = loopback(tasks, n)
     let Ok(
         (take listener, addr),
     ) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0), 4) else {
@@ -965,16 +1013,17 @@ fn arrives(ch: grpc.Channel, page: Bytes, step: String) -> Result[(), String] wa
 @test
 fn a_four_mebibyte_message_arrives_and_decodes_and_its_room_comes_back(
     tasks: Tasks,
+    n: Net,
 ) -> Result[(), String] waits {
     // Half of 16 MiB: each large message needs everything the server lends.
-    let l = start_large(tasks, 16 * MIB)?
+    let l = start_large(tasks, n, 16 * MIB)?
     let page = page_bytes(4 * MIB)
     let a = large_channel(l, tasks)?
     // Around what a handler holds without borrowing, once and twice.
-    let mut n: u64 = 27000
-    while n <= 72000 {
-        arrives(a, page_bytes(n), sized("a message", n))?
-        n += 3000
+    let mut size: u64 = 27000
+    while size <= 72000 {
+        arrives(a, page_bytes(size), sized("a message", size))?
+        size += 3000
     }
     arrives(a, page, "the first message")?
     arrives(a, page, "after a handler that returned")?
@@ -996,8 +1045,9 @@ fn a_four_mebibyte_message_arrives_and_decodes_and_its_room_comes_back(
 @test
 fn fresh_connections_decode_four_mebibytes_after_failures_across_units(
     tasks: Tasks,
+    n: Net,
 ) -> Result[(), String] waits {
-    let l = start_large_group(tasks, 16 * MIB, 2, 2)?
+    let l = start_large_group(tasks, n, 16 * MIB, 2, 2)?
     let page = page_bytes(4 * MIB)
     for _ in 0u64 .. 6 {
         let ch = large_channel(l, tasks)?
@@ -1021,9 +1071,10 @@ fn fresh_connections_decode_four_mebibytes_after_failures_across_units(
 @test
 fn a_call_waits_for_its_connections_room_while_another_ones_calls_go_on(
     tasks: Tasks,
+    n: Net,
 ) -> Result[(), String] waits {
     // Half of 24 MiB: 8 MiB for one connection and 4 MiB for the others.
-    let l = start_large(tasks, 24 * MIB)?
+    let l = start_large(tasks, n, 24 * MIB)?
     let page = page_bytes(4 * MIB)
     let a = large_channel(l, tasks)?
     let b = large_channel(l, tasks)?
@@ -1040,12 +1091,14 @@ fn a_call_waits_for_its_connections_room_while_another_ones_calls_go_on(
     // deadline; the other connection has.
     let mut soon = grpc.call_options()
     soon.deadline_ns = Some(host.mono_ns(l.world.clock) + 2000000000)
+    result.unwrap(channel.send(l.world.advance, option.unwrap(soon.deadline_ns)))
     match grpc.unary(a, "/law.Large/Decoded", page, soon) {
         Error(st) => if st.code != DeadlineExceeded {
             return fail("a connection over its room", st.message)
         },
         Ok(_) => return fail("a connection over its room", "answered"),
     }
+    result.unwrap(channel.receive(l.world.done))
     arrives(a, b"small", "a small message on the full connection")?
     arrives(b, list.slice(page, 0, 2 * MIB), "a large message on another connection")?
     grpc.cancel(take held)
@@ -1109,6 +1162,11 @@ fn calls_at_once(l: Large, count: u32, page: Bytes, stalled: u32) -> Result[Byte
             if let Error(_) = write_all(mut writer, frame, Never) {
                 return Error("the uploading connection ended")
             }
+            if stream == stalled && to == MIB {
+                if let Error(_) = write_all(mut writer, raw_frame(6, 0, 0, b"stopping"), Never) {
+                    return Error("the stalled sender could not synchronize")
+                }
+            }
             sent[i] = to
             windows[i] -= n
             window -= n
@@ -1119,6 +1177,9 @@ fn calls_at_once(l: Large, count: u32, page: Bytes, stalled: u32) -> Result[Byte
         }
         let Ok(take f) = read_frame(mut reader, l.world.clock) else {
             return Error("the uploading connection ended")
+        }
+        if f.kind == 6 && f.flags == 1 && f.payload == b"stopping" {
+            advance(l.world, 40000000000)
         }
         if f.kind == GOAWAY {
             return Error("GOAWAY on the uploading connection")
@@ -1153,14 +1214,15 @@ fn calls_at_once(l: Large, count: u32, page: Bytes, stalled: u32) -> Result[Byte
 @test
 fn sixteen_large_calls_at_once_on_one_connection_all_finish(
     tasks: Tasks,
+    n: Net,
 ) -> Result[(), String] waits {
-    let l = start_large(tasks, 16 * MIB)?
+    let l = start_large(tasks, n, 16 * MIB)?
     let begun = host.mono_ns(l.world.clock)
     let got = calls_at_once(l, 16, page_bytes(4 * MIB), 0)?
     if got != b"0000000000000000" {
         return fail("sixteen calls", result.unwrap(string.from_utf8(got)))
     }
-    // The simulated clock moves only while everyone waits for it.
+    // A call waiting for a timer here would never finish.
     if host.mono_ns(l.world.clock) != begun {
         return fail("sixteen calls", "one waited for a timer, not for its turn")
     }
@@ -1171,8 +1233,11 @@ fn sixteen_large_calls_at_once_on_one_connection_all_finish(
 // The third call sends a quarter of its message and no more. It is refused
 // (RESOURCE_EXHAUSTED, 8), and every other call is answered.
 @test
-fn a_sender_that_stops_loses_the_room_others_wait_for(tasks: Tasks) -> Result[(), String] waits {
-    let l = start_large(tasks, 16 * MIB)?
+fn a_sender_that_stops_loses_the_room_others_wait_for(
+    tasks: Tasks,
+    n: Net,
+) -> Result[(), String] waits {
+    let l = start_large(tasks, n, 16 * MIB)?
     let begun = host.mono_ns(l.world.clock)
     let got = calls_at_once(l, 8, page_bytes(4 * MIB), 5)?
     if got != b"00800000" {
@@ -1223,9 +1288,10 @@ fn announce(l: Large) -> Result[(ReadHalf, WriteHalf), String] waits {
 @test
 fn announced_messages_that_never_come_leave_a_large_message_its_room(
     tasks: Tasks,
+    n: Net,
 ) -> Result[(), String] waits {
     // Half of 24 MiB is lent: 12 MiB for the 64 MiB announced and the 8 MiB needed.
-    let l = start_large(tasks, 24 * MIB)?
+    let l = start_large(tasks, n, 24 * MIB)?
     let b = large_channel(l, tasks)?
     let first = announce(l)?
     let second = announce(l)?

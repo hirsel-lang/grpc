@@ -23,7 +23,7 @@ jobs:
       seed: bootstrap-ccd1dfb6
       seed-sha256: abe861cc137cd7ad2eec7a57b116a369d14a0bf628766b9a5f2a165c847eb50d
       tests: |
-        . --grant Tasks
+        . --grant Tasks --grant Net
       required: |
         hirsel.ai/grpc@1/laws/a_call_waits_for_its_connections_room_while_another_ones_calls_go_on
         hirsel.ai/grpc@1/laws/a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes
@@ -54,7 +54,7 @@ jobs:
         hirsel.ai/grpc@1/laws/refusals_reset_the_stream_and_bad_metadata_opens_none
         hirsel.ai/grpc@1/laws/requests_the_protocol_refuses_get_the_protocols_answers
         hirsel.ai/grpc@1/laws/status_text_and_metadata_cross_the_wire_decoded
-      floors: '{". --grant Tasks": 29}'
+      floors: '{". --grant Tasks --grant Net": 29}'
 
   consumer:
     runs-on: ubuntu-24.04

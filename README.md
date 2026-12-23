@@ -228,7 +228,7 @@ policy of the shared consumer tool in hirsel-lang/testing.
 ## Verification
 
 ```sh
-hirsel test . --all --frozen --package-store STORE --grant Tasks --rerun -j 2
+hirsel test . --all --frozen --package-store STORE --grant Tasks --grant Net --rerun -j 2
 eval "$(tools/install-peers /path/to/peers /path/to/proto STORE | sed 's/^/export /')"
 tools/check-generated "$PROTOC" "$PROTOC_GEN_HIRSEL"
 HIRSEL_PACKAGE_STORE=STORE tools/interop
@@ -237,7 +237,9 @@ HIRSEL_PACKAGE_STORE=STORE tools/interop
 STORE holds the locked libraries of grpc and of the proto checkout; CI builds it with the
 shared `hirsel-package-store` action.
 
-The laws run under `std.sim`'s network and clock. `laws/wire_laws` feeds the de-framer
+Worker-group laws use real TCP sockets on ephemeral loopback ports and drive a virtual
+clock at protocol boundaries. Single-connection laws use `std.sim` sockets and clocks.
+`laws/wire_laws` feeds the de-framer
 messages cut at every byte boundary and restates grpc-go's tables for `grpc-timeout` and
 `grpc-message`. `laws/client_laws` and `laws/server_laws` put a scripted peer that writes
 raw HTTP/2 frames on the other side: every row of the status derivation, a reset at each
