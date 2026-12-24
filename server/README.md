@@ -33,6 +33,6 @@ Handlers, routers, `ServerConfig` and the room for large messages are those of
 ## Capability row
 
 ```
-("grpc_server", Published(package: "hirsel.ai/grpc_server", major: 1, root: "sha256:…", locator: …,
+("grpc_server", Published(package: "hirsel.ai/grpc_server", major: 2, root: "sha256:…", locator: …,
     authority: [Net, Clock, Tasks, Secret, Cores, Stderr])),
 ```

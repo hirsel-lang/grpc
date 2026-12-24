@@ -2,7 +2,7 @@ pkg_v1.Workspace(
     members: ["server"],
     root_package: Some(Package(
         name: "hirsel.ai/grpc",
-        version: "2.0.3",
+        version: "3.0.0",
         min_hirsel: "0.6.0",
         description: Some(
             "gRPC over HTTP/2 for Hirsel: a bytes-level client and server on hirsel.ai/h2",
@@ -21,11 +21,11 @@ pkg_v1.Workspace(
                 "h2",
                 Published(
                     package: "hirsel.ai/h2",
-                    major: 5,
-                    root: "sha256:cae7b0e26810a60faa3434f9454389a6b769837506512a05b69a179aa881add7",
+                    major: 6,
+                    root: "sha256:31d48c5fc4ee01cd4a1247610daa8a062fbfc2107467d5ff78404a99a282ca67",
                     locator: Git(
                         url: "https://github.com/hirsel-lang/h2",
-                        rev: "fbcc57e20c73def3473c6fe2c4045e6c01b92ccf",
+                        rev: "ae9c17198604f56b5bf67595329164b71bc7a783",
                         reference: None,
                         dir: None,
                     ),

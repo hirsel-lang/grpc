@@ -233,7 +233,7 @@ gRPC's interoperability test service and its BenchmarkService written this way.
 ## Capability row
 
 ```
-("grpc", Published(package: "hirsel.ai/grpc", major: 2, root: "sha256:…", locator: …,
+("grpc", Published(package: "hirsel.ai/grpc", major: 3, root: "sha256:…", locator: …,
     authority: [Net, Clock, Tasks])),
 ```
 

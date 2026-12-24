@@ -626,7 +626,6 @@ pub fn serve_connection[S: shareable + send](
     cfg: ServerConfig,
 ) -> Result[(), h2.conn.Error] waits {
     let (take options, take served) = app(clock, take routes, take state, cfg)
-    let run: fn(App[S], take h2.conn.Stream) waits = handle
     h2.conn.serve_connection(
         tasks,
         clock,
@@ -635,6 +634,6 @@ pub fn serve_connection[S: shareable + send](
         take w,
         take options,
         take served,
-        run,
+        h2.conn.raw(handle),
     )
 }

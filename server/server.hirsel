@@ -39,7 +39,6 @@ pub fn serve[X: cross, S: shareable + send](
         take UnitSeed[X, S],
         u64,
     ) -> Option[(h2.conn.Options, grpc.App[S])] waits = make_app
-    let run: fn(grpc.App[S], take h2.conn.Stream) waits = grpc.handle
     h2_server.serve(
         take listeners,
         clock,
@@ -50,6 +49,6 @@ pub fn serve[X: cross, S: shareable + send](
         take control,
         take inputs,
         factory,
-        run,
+        h2.conn.raw(grpc.handle),
     )
 }
