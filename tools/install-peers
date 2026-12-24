@@ -38,8 +38,7 @@ dir=$PWD
     (cd tonic && PROTOC=$dir/protoc/bin/protoc cargo build -p interop --bins \
         --features protoc-gen-grpc-rust)
 
-    (cd "$proto/protoc_gen" && hirsel build . --frozen --package-store "$store" -o .peer-plugin)
-    mv "$proto/protoc_gen/.peer-plugin" "$dir/bin/protoc-gen-hirsel"
+    (cd "$proto" && hirsel build protoc_gen --frozen --package-store "$store" -o "$dir/bin/protoc-gen-hirsel")
 } >&2
 printf '%s\n' "GO_CLIENT=$dir/bin/client" "GO_SERVER=$dir/bin/server" "GRPCURL=$dir/bin/grpcurl" \
     "BENCH_CLIENT=$dir/bench/client" "BENCH_SERVER=$dir/bench/server" \

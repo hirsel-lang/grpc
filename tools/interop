@@ -29,32 +29,20 @@ row() { # row <result> <name>
 }
 
 set -e
-# pack writes only beneath the directory it runs in; each archive is moved out after.
-mkdir "$scratch/consumer" "$scratch/run"
-# pack <checkout> <package directory> <name>: packs it to the consumer's <name>.hpkg and sets digest.
-pack() {
-    local packed
-    packed=$(cd "$1" && hirsel pack "$2" --frozen --package-store "$store" -o .interop.hpkg | head -n 1)
-    mv "$1/.interop.hpkg" "$scratch/consumer/$3.hpkg"
-    read -r _ _ digest <<< "$packed"
-    [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { printf '%s\n' "$packed" >&2; exit 1; }
-}
-pack "$root" . grpc
-grpc=$digest
-pack "$root" server grpc_server
-grpc_server=$digest
-pack "$PROTO" proto proto
-sed "s/@GRPC_ROOT@/$grpc/; s/@GRPC_SERVER_ROOT@/$grpc_server/; s/@PROTO_ROOT@/$digest/" "$root/examples/interop/hirsel.hdata.in" \
-    > "$scratch/consumer/hirsel.hdata"
-cp -r "$root/examples/interop/main.hirsel" "$root/examples/interop/health.hirsel" \
-    "$root/examples/interop/grpc" "$scratch/consumer/"
-(cd "$scratch/consumer" && hirsel lock . --package-store "$store" > /dev/null)
+mkdir "$scratch/run"
+cp -r "$root/examples/interop" "$scratch/consumer"
+(
+    cd "$scratch/consumer"
+    hirsel pack "$root" --frozen --package-store "$store" -o grpc.hpkg
+    hirsel pack "$root/server" --frozen --package-store "$store" -o grpc_server.hpkg
+    hirsel pack "$PROTO/proto" --frozen --package-store "$store" -o proto.hpkg
+    hirsel add grpc.hpkg grpc_server.hpkg proto.hpkg --package-store "$store" --allow Net,Clock,Tasks,Secret,Cores,Stderr
+) > /dev/null
 run=$scratch/run
 build() { # build <output> [extra Net rules]
     (cd "$scratch/consumer" && hirsel build . --frozen --package-store "$store" \
         --grant "Net=Listen 127.0.0.1/32 1-65535;Connect 127.0.0.1/32 1-65535$2" --grant Tasks --grant Cores=2 \
-        --grant Clock --grant Random --grant Stdout --grant Stderr --dir "$run" -o out > /dev/null) &&
-        mv "$scratch/consumer/out" "$1"
+        --grant Clock --grant Random --grant Stdout --grant Stderr --dir "$run" -o "$1" > /dev/null)
 }
 build "$scratch/grpc-serve" ""
 

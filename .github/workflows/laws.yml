@@ -73,42 +73,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          path: source
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: hirsel-lang/testing
-          ref: 607ef6e5f1099c0613d06a94d3050f01d9f36518
+          ref: 83d31398269812a9f7840365d90351ae4df495cb
           path: ci-testing
           persist-credentials: false
       - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@cb2721d8d03a49262cef300103c831ff777bc34f
         with:
           seed: bootstrap-f6e2ac89
           sha256: 2f310795e2eb3fce91500b24ed748910ea4832680ce69d81d5a9fe9891bf8eb1
-      - id: store
-        uses: hirsel-lang/.github/.github/actions/hirsel-package-store@cb2721d8d03a49262cef300103c831ff777bc34f
-      # A package inside this checkout would have to be a member of its workspace.
-      - name: Build the consumer check tool
+      - name: Run the packed consumer and check its authority
         run: |
-          cp -R ci-testing/tools/consumer "$RUNNER_TEMP/check"
-          cd "$RUNNER_TEMP/check"
-          hirsel build . --frozen --package-store "${{ steps.store.outputs.path }}" --grant LaunchDir=consumer -o check-tool
-      - name: Pack grpc
-        run: |
-          hirsel pack . --frozen --package-store "${{ steps.store.outputs.path }}" -o examples/consumer/grpc.hpkg > examples/consumer/GRPC.pack
-          cp -R examples/consumer "$RUNNER_TEMP/consumer"
-      - name: Stage the consumer
-        run: '"$RUNNER_TEMP/check/check-tool" --hirsel-dir=consumer "$RUNNER_TEMP/consumer" -- stage GRPC'
-      - name: Lock, build, run and audit the consumer
-        env:
-          STORE: ${{ steps.store.outputs.path }}
-        run: |
-          cd "$RUNNER_TEMP/consumer"
-          hirsel lock . --package-store "$STORE"
-          hirsel test . --frozen --package-store "$STORE" --entry main --grant Tasks -o check-consumer
+          cp -r source/examples/consumer consumer
+          hirsel fetch source --locked
+          hirsel pack source --frozen -o consumer/grpc.hpkg > consumer/packed.txt
+          cd consumer
+          hirsel add grpc.hpkg --allow Net,Clock,Tasks
+          hirsel test . --frozen --entry main --grant Tasks -o check-consumer
           ./check-consumer
-          hirsel audit . --frozen --package-store "$STORE" --json > audit.json
-      - name: Check the audit
-        run: '"$RUNNER_TEMP/check/check-tool" --hirsel-dir=consumer "$RUNNER_TEMP/consumer" -- audit grpc'
+          hirsel audit . --frozen --json > audit.json
+          cd ..
+          hirsel run ci-testing/tools/consumer --frozen --dir consumer -- grpc
 
   interop:
     runs-on: ubuntu-24.04

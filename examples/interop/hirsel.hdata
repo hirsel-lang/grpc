@@ -15,26 +15,6 @@ pkg_v1.Package(
     dependencies: [
         ("std", Toolchain(package: "std", major: 1, authority: [])),
         (
-            "grpc",
-            Published(
-                package: "hirsel.ai/grpc",
-                major: 2,
-                root: "@GRPC_ROOT@",
-                locator: Archive("grpc.hpkg"),
-                authority: [Net, Clock, Tasks],
-            ),
-        ),
-        (
-            "grpc_server",
-            Published(
-                package: "hirsel.ai/grpc_server",
-                major: 1,
-                root: "@GRPC_SERVER_ROOT@",
-                locator: Archive("grpc_server.hpkg"),
-                authority: [Net, Clock, Tasks, Secret, Cores, Stderr],
-            ),
-        ),
-        (
             "h2",
             Published(
                 package: "hirsel.ai/h2",
@@ -62,16 +42,6 @@ pkg_v1.Package(
                     dir: Some("server"),
                 ),
                 authority: [Net, Clock, Tasks, Secret, Cores, Stderr],
-            ),
-        ),
-        (
-            "proto",
-            Published(
-                package: "hirsel.ai/proto",
-                major: 1,
-                root: "@PROTO_ROOT@",
-                locator: Archive("proto.hpkg"),
-                authority: [],
             ),
         ),
     ],
