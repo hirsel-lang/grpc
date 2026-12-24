@@ -106,7 +106,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hirsel-lang/proto
-          ref: 0a11ec2329a7313a3bbd92fb430b1222ef3f2a0d
+          ref: 1fd6f7d27dbba35e030be5ff8120e080d37fb680
           persist-credentials: false
       - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@2539bbe784d09a2adb3938eebacefaf711d8a0f7
         with:
