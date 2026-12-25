@@ -307,7 +307,7 @@ pub fn check_metadata(md: List[(String, Bytes)]) -> Result[(), MetadataError] {
             return Error(BadKey(i))
         }
         for c in key {
-            let ok = (c >= b'0' && c <= b'9')
+            let ok = int.is_ascii_digit(c)
                 || (c >= b'a' && c <= b'z')
                 || c == b'_'
                 || c == b'.'

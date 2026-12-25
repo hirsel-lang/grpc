@@ -73,10 +73,7 @@ fn raw_frame(kind: u8, flags: u8, stream: u32, payload: Bytes) -> Bytes {
     list.push(mut b, int.narrow(n & 0xff))
     list.push(mut b, kind)
     list.push(mut b, flags)
-    list.push(mut b, int.narrow(stream >> 24))
-    list.push(mut b, int.narrow((stream >> 16) & 0xff))
-    list.push(mut b, int.narrow((stream >> 8) & 0xff))
-    list.push(mut b, int.narrow(stream & 0xff))
+    list.put_word_be(mut b, stream)
     list.append(mut b, payload)
     take b
 }
@@ -177,28 +174,18 @@ fn pong() -> Bytes {
 }
 
 fn write_all(mut w: WriteHalf, b: Bytes, until: Until) -> Result[(), NetError] waits {
-    let end = list.len(b)
-    let mut at: u64 = 0
-    while at < end {
-        match host.send_pair(mut w, list.slice(b, at, end), b"", until) {
-            Ok(n) if n > 0 => {
-                at += n
-            },
-            Ok(_) => return Error(Reset),
-            Error(error) => return Error(error),
+    std.net.send_all(mut w, b, b"", until)
+        ?=> |e| match e.cause {
+            Network(error) => error,
+            ShortWrite => Reset,
         }
-    }
     Ok(())
 }
 
 fn read_exact(mut r: ReadHalf, n: u64) -> Result[Bytes, NetError] waits {
     let mut b: Bytes = list.with_capacity(n)
-    while list.len(b) < n {
-        match host.recv_bounded(mut r, mut b, n - list.len(b), Never) {
-            Ok(0) => return Error(Reset),
-            Ok(_) => {},
-            Error(e) => return Error(e),
-        }
+    if !std.net.read_exact(mut r, mut b, n, Never)? {
+        return Error(Reset)
     }
     Ok(take b)
 }
@@ -219,11 +206,7 @@ fn read_frame(mut r: ReadHalf, clock: Clock) -> Result[Frame, NetError] waits {
         n = (n << 8) | byte
     }
     let payload = read_exact(mut r, n)?
-    let mut stream: u32 = 0
-    for i in 5u64 .. 9 {
-        let byte: u32 = int.widen(head[i])
-        stream = (stream << 8) | byte
-    }
+    let stream: u32 = list.word_be(head, 5)
     Ok(Frame(
         kind: head[3],
         flags: head[4],
