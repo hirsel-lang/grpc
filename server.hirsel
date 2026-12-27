@@ -357,14 +357,14 @@ pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
                     "the request message came too slowly while others waited for its room",
                 ))
             },
-            Error(Stream(_, _)) => return Error(text(Cancelled, "the client ended the call")),
+            Error(Timeout) => return Error(server_status(Timeout)),
+            Error(Stream(id, code)) => return Error(server_status(Stream(id, code))),
             Error(
                 h2.conn.Net(..)
                     | h2.conn.NoAlpn
                     | h2.conn.Protocol(..)
                     | h2.conn.Refused(..)
                     | h2.conn.GoAway(..)
-                    | h2.conn.Timeout
                     | h2.conn.Closed,
             ) => return Error(text(Cancelled, "the client ended the call")),
         }
