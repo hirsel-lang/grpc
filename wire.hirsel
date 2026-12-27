@@ -359,6 +359,13 @@ pub fn decode_value(key: Bytes, value: Bytes) -> Option[Bytes] {
     if remainder == 1 {
         return None
     }
+    if value[list.len(value) - 1] != b'=' {
+        if !std.base64.decode_unpadded(mut decoded, value) {
+            return None
+        }
+        return Some(take decoded)
+    }
+    // A partly padded value such as "QQ=".
     let mut padded: Bytes = clone(value)
     list.fill(mut padded, 4 - remainder, b'=')
     if !std.base64.decode(mut decoded, padded) {
