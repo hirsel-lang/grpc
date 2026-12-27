@@ -397,6 +397,16 @@ pub fn reset_code(c: h2.Code) -> grpc.Code {
         Cancel => Cancelled,
         EnhanceYourCalm => ResourceExhausted,
         InadequateSecurity => PermissionDenied,
-        _ => Internal,
+        h2.NoError
+            | h2.Protocol
+            | h2.Internal
+            | h2.FlowControl
+            | h2.SettingsTimeout
+            | h2.StreamClosed
+            | h2.FrameSize
+            | h2.Compression
+            | h2.Connect
+            | h2.Http11Required
+            | h2.Unknown(..) => Internal,
     }
 }

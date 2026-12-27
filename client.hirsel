@@ -334,7 +334,16 @@ fn write(mut s: ClientStream, body: Bytes, end_stream: bool) -> Result[(), Statu
             end_with(mut s, text(DeadlineExceeded, "deadline exceeded"))
             Error(text(DeadlineExceeded, "deadline exceeded"))
         },
-        Error(_) => {
+        Error(
+            h2.conn.Net(..)
+                | h2.conn.NoAlpn
+                | h2.conn.Protocol(..)
+                | Stream(..)
+                | h2.conn.Refused(..)
+                | h2.conn.GoAway(..)
+                | h2.conn.Closed
+                | h2.conn.NoRoom(..),
+        ) => {
             // The stream stopped taking writes: the peer ended or reset it. How the call
             // ended is in what the peer sent, so read to the end, keeping the messages.
             loop {
@@ -426,7 +435,7 @@ fn pull(mut s: ClientStream) -> Result[Option[Bytes], Status] waits {
                     loop {
                         match wire.feed(mut s.deframer, s.data, mut s.at) {
                             Ok(Message(take m)) => list.push(mut drained, take m),
-                            _ => break,
+                            Ok(wire.Message(..) | wire.NeedMore) | Error(..) => break,
                         }
                     }
                     for i in 0u64 .. list.len(drained) {

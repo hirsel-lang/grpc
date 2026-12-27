@@ -181,7 +181,32 @@ fn server_status(e: h2.conn.Error) -> Status {
         Timeout => text(DeadlineExceeded, "deadline exceeded"),
         NoRoom(_) => text(ResourceExhausted, "no room for the response message"),
         Stream(_, EnhanceYourCalm) => text(ResourceExhausted, "no room for the request message"),
-        _ => text(Cancelled, "the client ended the call"),
+        h2.conn.Net(..)
+            | h2.conn.NoAlpn
+            | h2.conn.Protocol(..)
+            | Stream(
+                _,
+                h2.NoError
+                    | h2.Protocol
+                    | h2.Internal
+                    | h2.FlowControl
+                    | h2.SettingsTimeout
+                    | h2.StreamClosed
+                    | h2.FrameSize
+                    | h2.RefusedStream
+                    | h2.Cancel
+                    | h2.Compression
+                    | h2.Connect
+                    | h2.EnhanceYourCalm
+                    | h2.InadequateSecurity
+                    | h2.Http11Required
+                    | h2.Unknown(..),
+            )
+            | h2.conn.Refused(..)
+            | h2.conn.GoAway(..)
+            | h2.conn.Timeout
+            | h2.conn.Closed
+            | h2.conn.NoRoom(..) => text(Cancelled, "the client ended the call"),
     }
 }
 
@@ -237,7 +262,14 @@ fn message_room(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits 
             NoRoom(c) => if c.available < 2 * n {
                 return Error(e)
             },
-            _ => return Error(e),
+            h2.conn.Net(..)
+                | h2.conn.NoAlpn
+                | h2.conn.Protocol(..)
+                | Stream(..)
+                | h2.conn.Refused(..)
+                | h2.conn.GoAway(..)
+                | h2.conn.Timeout
+                | h2.conn.Closed => return Error(e),
         }
     }
     s.large = n
@@ -251,7 +283,14 @@ fn no_message_room(mut s: ServerStream, e: h2.conn.Error) -> Status {
             s.room = None
             text(ResourceExhausted, "no room for the request message")
         },
-        _ => server_status(e),
+        h2.conn.Net(..)
+            | h2.conn.NoAlpn
+            | h2.conn.Protocol(..)
+            | Stream(..)
+            | h2.conn.Refused(..)
+            | h2.conn.GoAway(..)
+            | h2.conn.Timeout
+            | h2.conn.Closed => server_status(e),
     }
 }
 
@@ -318,7 +357,16 @@ pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
                     "the request message came too slowly while others waited for its room",
                 ))
             },
-            Error(e) => return Error(server_status(e)),
+            Error(Stream(_, _)) => return Error(text(Cancelled, "the client ended the call")),
+            Error(
+                h2.conn.Net(..)
+                    | h2.conn.NoAlpn
+                    | h2.conn.Protocol(..)
+                    | h2.conn.Refused(..)
+                    | h2.conn.GoAway(..)
+                    | h2.conn.Timeout
+                    | h2.conn.Closed,
+            ) => return Error(text(Cancelled, "the client ended the call")),
         }
     }
 }
@@ -477,7 +525,7 @@ pub fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) wai
     let mut stream = take opened
     let (head, request_ended) = match h2.conn.next(stream) {
         Ok(Head(take f, end_stream)) => (take f, end_stream),
-        _ => return,
+        Ok(h2.conn.Head(..) | h2.conn.Body(..) | h2.conn.Tail(..)) | Error(..) => return,
     }
     // PROTOCOL-HTTP2 "Requests": a content type that is not gRPC is HTTP 415.
     let grpc_type = match field(head, b"content-type") {

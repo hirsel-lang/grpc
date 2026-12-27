@@ -75,14 +75,14 @@ fn cuts_at(a: u64, b: u64) -> List[u64] {
 fn step_message(r: Result[wire.Step, wire.FrameError]) -> Option[Bytes] {
     match r {
         Ok(Message(m)) => Some(clone(m)),
-        _ => None,
+        Ok(wire.Message(..) | wire.NeedMore) | Error(..) => None,
     }
 }
 
 fn step_error(r: Result[wire.Step, wire.FrameError]) -> Option[wire.FrameError] {
     match r {
         Error(e) => Some(e),
-        _ => None,
+        Ok(..) => None,
     }
 }
 
