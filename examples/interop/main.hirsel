@@ -491,12 +491,12 @@ fn server_streaming(ch: grpc.Channel) -> Result[(), String] waits {
             Ok(Some(resp)) => if size_of(resp.payload) != int.widen(wide) {
                 return Error("a response has the wrong size")
             },
-            _ => return Error("a response is missing"),
+            Ok(None) | Error(_) => return Error("a response is missing"),
         }
     }
     match grpc_testing.test_service_streaming_output_call_next(mut s) {
         Ok(None) => Ok(()),
-        _ => Error("the call did not end OK after four responses"),
+        Ok(Some(_)) | Error(_) => Error("the call did not end OK after four responses"),
     }
 }
 
@@ -519,7 +519,7 @@ fn ping_pong(ch: grpc.Channel) -> Result[(), String] waits {
             Ok(Some(resp)) => if size_of(resp.payload) != int.widen(wide) {
                 return Error("a response has the wrong size")
             },
-            _ => return Error("a response is missing"),
+            Ok(None) | Error(_) => return Error("a response is missing"),
         }
     }
     if let Error(_) = grpc.close_send(mut s) {
@@ -527,7 +527,7 @@ fn ping_pong(ch: grpc.Channel) -> Result[(), String] waits {
     }
     match grpc_testing.test_service_full_duplex_call_next(mut s) {
         Ok(None) => Ok(()),
-        _ => Error("the call did not end OK after the half-close"),
+        Ok(Some(_)) | Error(_) => Error("the call did not end OK after the half-close"),
     }
 }
 
@@ -541,7 +541,7 @@ fn empty_stream(ch: grpc.Channel) -> Result[(), String] waits {
     }
     match grpc_testing.test_service_full_duplex_call_next(mut s) {
         Ok(None) => Ok(()),
-        _ => Error("the call did not end OK with no responses"),
+        Ok(Some(_)) | Error(_) => Error("the call did not end OK with no responses"),
     }
 }
 

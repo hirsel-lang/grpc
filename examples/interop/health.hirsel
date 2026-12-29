@@ -75,12 +75,13 @@ pub fn health_check_request_merge(
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
-        let (_pb_tag, _pb_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_end)?
+        let _pb_start = _pb_cursor
+        let _pb_tag = proto.wire.read_key(_pb_b, mut _pb_cursor, _pb_end)?
         match _pb_tag {
-            1 if _pb_kind == Len => {
+            10 => {
                 _pb_m.service = proto.read_string(_pb_b, mut _pb_cursor, _pb_end, 1)?
             },
-            _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_end, _pb_kind)?,
+            _ => proto.wire.skip_key(_pb_b, _pb_start, mut _pb_cursor, _pb_end, _pb_tag)?,
         }
     }
     Ok(())
@@ -105,7 +106,7 @@ pub fn health_check_response_size(_pb_m: HealthCheckResponse) -> u64 {
 
 pub fn health_check_response_encode(_pb_m: HealthCheckResponse, mut _pb_out: Bytes) {
     if health_check_response_serving_status_number(_pb_m.status) != 0 {
-        proto.wire.put_tag(mut _pb_out, 1, Varint)
+        proto.wire.put_varint(mut _pb_out, 8)
         proto.put_int32(mut _pb_out, health_check_response_serving_status_number(_pb_m.status))
     }
 }
@@ -131,15 +132,16 @@ pub fn health_check_response_merge(
     proto.check_range(_pb_b, _pb_at, _pb_end, _pb_limits)?
     let mut _pb_cursor = _pb_at
     while _pb_cursor < _pb_end {
-        let (_pb_tag, _pb_kind) = proto.wire.read_tag(_pb_b, mut _pb_cursor, _pb_end)?
+        let _pb_start = _pb_cursor
+        let _pb_tag = proto.wire.read_key(_pb_b, mut _pb_cursor, _pb_end)?
         match _pb_tag {
-            1 if _pb_kind == Varint => {
+            8 => {
                 _pb_m
                     .status = health_check_response_serving_status_from_number(
                     proto.read_int32(_pb_b, mut _pb_cursor, _pb_end)?,
                 )
             },
-            _ => proto.wire.skip(_pb_b, mut _pb_cursor, _pb_end, _pb_kind)?,
+            _ => proto.wire.skip_key(_pb_b, _pb_start, mut _pb_cursor, _pb_end, _pb_tag)?,
         }
     }
     Ok(())
