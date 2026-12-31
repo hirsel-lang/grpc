@@ -43,7 +43,7 @@ fn page_bytes(size: u64) -> Bytes {
 
 const HANDLER_WAKE: u64 = 60000000000
 
-fn sleeper(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] waits {
+fn sleeper(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Status] {
     host.sleep_until(state.clock, HANDLER_WAKE)
     Ok(clone(request))
 }
@@ -53,7 +53,7 @@ fn broken(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.
 }
 
 /// Bidirectional echo; ends OK when the client half-closes.
-fn chat(state: Laws, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] waits {
+fn chat(state: Laws, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] {
     loop {
         match grpc.receive(mut s)? {
             Some(m) => grpc.reply(mut s, m)?,
@@ -67,7 +67,7 @@ fn shared_page(
     state: Laws,
     mut s: grpc.ServerStream,
     ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     grpc.reply(mut s, state.page)
 }
 
@@ -101,7 +101,7 @@ fn hoard(
     state: Laws,
     mut s: grpc.ServerStream,
     ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut held: List[Bytes] = list.new()
     while let Some(take m) = grpc.receive(mut s)? {
         list.push(mut held, take m)
@@ -114,7 +114,7 @@ fn one_then_aborted(
     state: Laws,
     mut s: grpc.ServerStream,
     ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     grpc.reply(mut s, b"pong")?
     Error(grpc.status(Aborted, "50% done"))
 }
@@ -127,7 +127,7 @@ type ServeJob: send {
     message_max: u64
 }
 
-fn serve_one(take job: ServeJob) -> Result[(), h2.conn.Error] waits {
+fn serve_one(take job: ServeJob) -> Result[(), h2.conn.Error] {
     let ServeJob(failures: take failures, listener: take l, clock, tasks, message_max) = take job
     let mut listener = take l
     let Ok((take socket, _)) = host.accept(mut listener, Never) else {
@@ -213,7 +213,7 @@ fn exchange(
     world: LawWorld,
     frames: Bytes,
     message_max: u64,
-) -> Result[Reply, String] waits {
+) -> Result[Reply, String] {
     exchange_reported(tasks, world, frames, message_max, None)
 }
 
@@ -223,7 +223,7 @@ fn exchange_reported(
     frames: Bytes,
     message_max: u64,
     take failures: Option[core.Client[h2.conn.HandlerFailure]],
-) -> Result[Reply, String] waits {
+) -> Result[Reply, String] {
     let Ok(
         (take listener, addr),
     ) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0), 1) else {
@@ -393,7 +393,7 @@ fn page_frames(path: String) -> Bytes {
 @test
 fn a_response_larger_than_the_handlers_room_for_a_copy_arrives_whole(
     tasks: Tasks,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let world = law_world(tasks)
     let mut shared = own(b"\x00\x00\x01\x86\xa0")
     list.append(mut shared, page_bytes(SHARED_PAGE))
@@ -447,7 +447,7 @@ fn sized(label: String, n: u64) -> String {
 @test
 fn a_request_the_handler_has_no_room_for_is_resource_exhausted(
     tasks: Tasks,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let world = wide_law_world(tasks)
     // Refused by its declared length, though message_max allows it: no payload byte came,
     // and a server that waited for one would say the request was cut (13).
@@ -487,7 +487,7 @@ fn a_request_the_handler_has_no_room_for_is_resource_exhausted(
 @test
 fn a_handler_that_has_used_its_room_still_sends_its_status(
     tasks: Tasks,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let world = wide_law_world(tasks)
     // Small messages the handler keeps until the next one does not fit.
     let mut many: Bytes = list.new()
@@ -522,7 +522,7 @@ fn a_handler_that_has_used_its_room_still_sends_its_status(
 @test
 fn a_unary_call_is_answered_with_head_message_and_ok_trailers(
     tasks: Tasks,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let world = law_world(tasks)
     let echo_head = request_head("POST", "/law.Echo/Call", "application/grpc", no_extra())
     full_response_is(
@@ -585,7 +585,7 @@ fn a_unary_call_is_answered_with_head_message_and_ok_trailers(
 @test
 fn requests_the_protocol_refuses_get_the_protocols_answers(
     tasks: Tasks,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let world = law_world(tasks)
     // Another content type: HTTP 415.
     let plain = request_head("POST", "/law.Echo/Call", "text/plain", no_extra())
@@ -680,7 +680,7 @@ fn requests_the_protocol_refuses_get_the_protocols_answers(
 @test
 fn a_handlers_status_text_and_metadata_are_encoded_and_its_failure_is_hidden(
     tasks: Tasks,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let world = law_world(tasks)
     let missing_head = request_head("POST", "/law.Echo/Missing", "application/grpc", no_extra())
     let Ok(reply) = exchange(tasks, world, unary_frames(missing_head, ping()), 4194304) else {
@@ -765,7 +765,7 @@ fn a_handlers_status_text_and_metadata_are_encoded_and_its_failure_is_hidden(
 @test
 fn grpc_timeout_ends_the_call_with_deadline_exceeded_at_the_deadline(
     tasks: Tasks,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let world = law_world(tasks)
     // 100m is 100 ms; the handler would sleep for 60 s.
     let slow = request_head(
@@ -790,7 +790,7 @@ fn grpc_timeout_ends_the_call_with_deadline_exceeded_at_the_deadline(
 }
 
 @test
-fn ping_abuse_and_a_reset_flood_end_the_connection_calm(tasks: Tasks) -> Result[(), String] waits {
+fn ping_abuse_and_a_reset_flood_end_the_connection_calm(tasks: Tasks) -> Result[(), String] {
     let world = law_world(tasks)
     // The default server config enforces a PING interval as grpc-go does: the third
     // PING inside it (two strikes allowed) is answered GOAWAY(ENHANCE_YOUR_CALM,

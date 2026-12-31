@@ -44,12 +44,12 @@ load balancing, name resolution, reflection and gRPC-Web.
 
 ```
 pub fn channel(n: Net, tasks: Tasks, clock: Clock, t: h2.conn.Target, cfg: ChannelConfig,
-    until: Until) -> Result[Channel, Status] waits
-pub fn open(ch: Channel, path: String, o: CallOptions) -> Result[ClientStream, Status] waits
-pub fn send(mut s: ClientStream, message: Bytes) -> Result[(), Status] waits
-pub fn close_send(mut s: ClientStream) -> Result[(), Status] waits
-pub fn recv(mut s: ClientStream) -> Result[Option[Bytes], Status] waits
-pub fn unary(ch: Channel, path: String, request: Bytes, o: CallOptions) -> Result[Bytes, Status] waits
+    until: Until) -> Result[Channel, Status]
+pub fn open(ch: Channel, path: String, o: CallOptions) -> Result[ClientStream, Status]
+pub fn send(mut s: ClientStream, message: Bytes) -> Result[(), Status]
+pub fn close_send(mut s: ClientStream) -> Result[(), Status]
+pub fn recv(mut s: ClientStream) -> Result[Option[Bytes], Status]
+pub fn unary(ch: Channel, path: String, request: Bytes, o: CallOptions) -> Result[Bytes, Status]
 ```
 
 A channel is one HTTP/2 connection. `channel_config()` is TLS with ALPN `h2`; set
@@ -92,13 +92,13 @@ compressed flag is INTERNAL, because the client never sends `grpc-encoding`.
 ```
 pub fn router[S]() -> Router[S]
 pub fn unary_method[S](mut r: Router[S], path: String,
-    h: fn(S, Bytes, Context) -> Result[Bytes, Status] waits)
+    h: fn(S, Bytes, Context) -> Result[Bytes, Status])
 pub fn stream_method[S](mut r: Router[S], path: String,
-    h: fn(S, mut ServerStream, Context) -> Result[(), Status] waits)
+    h: fn(S, mut ServerStream, Context) -> Result[(), Status])
 pub fn serve_connection[S: shareable + send](tasks: Tasks, clock: Clock,
     take failures: Option[core.Client[h2.conn.HandlerFailure]], take r: ReadHalf,
     take w: WriteHalf, take routes: Router[S], take state: S, cfg: ServerConfig)
-    -> Result[(), h2.conn.Error] waits
+    -> Result[(), h2.conn.Error]
 ```
 
 `serve_connection` serves one established transport. To accept connections and serve them on
@@ -199,25 +199,25 @@ For `grpc.health.v1.Health` this writes, beside the message codecs:
 
 ```
 pub fn health_check(ch: grpc.Channel, req: HealthCheckRequest, o: grpc.CallOptions)
-    -> Result[HealthCheckResponse, grpc.Status] waits
+    -> Result[HealthCheckResponse, grpc.Status]
 pub fn health_watch(ch: grpc.Channel, req: HealthCheckRequest, o: grpc.CallOptions)
-    -> Result[grpc.ClientStream, grpc.Status] waits
+    -> Result[grpc.ClientStream, grpc.Status]
 pub fn health_watch_next(mut s: grpc.ClientStream)
-    -> Result[Option[HealthCheckResponse], grpc.Status] waits
+    -> Result[Option[HealthCheckResponse], grpc.Status]
 
 pub type HealthHandlers[S] { check: fn(S, HealthCheckRequest, grpc.Context) -> …, watch: … }
 pub fn health_watch_reply(mut s: grpc.ServerStream, resp: HealthCheckResponse) -> …
 pub fn health_dispatch[S](h: HealthHandlers[S], state: S, mut s: grpc.ServerStream,
-    ctx: grpc.Context) -> Result[(), grpc.Status] waits
+    ctx: grpc.Context) -> Result[(), grpc.Status]
 pub fn health_register[S](mut r: grpc.Router[S],
-    serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits)
+    serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status])
 ```
 
 A server registers one function of its own for the service, and that function calls the
 dispatcher with its handlers:
 
 ```
-fn health(app: App, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] waits {
+fn health(app: App, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] {
     grpc_health_v1.health_dispatch(grpc_health_v1.HealthHandlers(check: health_check,
         watch: health_watch), app, mut s, ctx)
 }

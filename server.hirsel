@@ -14,8 +14,8 @@ pub type Context: send {
 type Method[
     S,
 ] =
-    UnaryMethod(fn(S, Bytes, Context) -> Result[Bytes, Status] waits)
-    | StreamMethod(fn(S, mut ServerStream, Context) -> Result[(), Status] waits)
+    UnaryMethod(fn(S, Bytes, Context) -> Result[Bytes, Status])
+    | StreamMethod(fn(S, mut ServerStream, Context) -> Result[(), Status])
 
 /// The methods a server answers, by path.
 pub opaque type Router[S]: shareable + send {
@@ -67,7 +67,7 @@ pub fn router[S]() -> Router[S] {
 pub fn unary_method[S](
     mut r: Router[S],
     path: String,
-    h: fn(S, Bytes, Context) -> Result[Bytes, Status] waits,
+    h: fn(S, Bytes, Context) -> Result[Bytes, Status],
 ) {
     list.push(mut r.paths, string.from(path))
     list.push(mut r.methods, UnaryMethod(h))
@@ -77,7 +77,7 @@ pub fn unary_method[S](
 pub fn stream_method[S](
     mut r: Router[S],
     path: String,
-    h: fn(S, mut ServerStream, Context) -> Result[(), Status] waits,
+    h: fn(S, mut ServerStream, Context) -> Result[(), Status],
 ) {
     list.push(mut r.paths, string.from(path))
     list.push(mut r.methods, StreamMethod(h))
@@ -226,7 +226,7 @@ fn end_room() -> Option[Bytes] {
 const SMALL: u64 = 24576
 
 /// Widens the handler's budget by n; h2 asks through a channel, which END_ROOM pays for.
-fn widen(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits {
+fn widen(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] {
     s.room = None
     let widened = h2.conn.widen(s.stream, n)
     s.room = end_room()
@@ -235,7 +235,7 @@ fn widen(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits {
 
 /// Room to decode a message of n bytes while the message is held. A handler that gets none
 /// still has the message.
-fn decode_room(mut s: ServerStream, n: u64) waits {
+fn decode_room(mut s: ServerStream, n: u64) {
     if n > SMALL {
         let mut second: Bytes = list.new()
         if let Error(_) = list.try_reserve(mut second, n) {
@@ -248,7 +248,7 @@ fn decode_room(mut s: ServerStream, n: u64) waits {
 /// prefix has come, and nothing is borrowed for an announcement. Once the first bytes are
 /// there h2 lends room to receive and decode it, all at once, so that a call that waits for
 /// room holds none that another one waits for.
-fn message_room(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] waits {
+fn message_room(mut s: ServerStream, n: u64) -> Result[(), h2.conn.Error] {
     if s.large != 0 {
         let twice = 2 * s.large
         s.large = 0
@@ -302,7 +302,7 @@ fn no_message_room(mut s: ServerStream, e: h2.conn.Error) -> Status {
 /// RESOURCE_EXHAUSTED before its payload is read. So is one that h2.conn.widen cannot let
 /// wait, and one that others wait for and that comes too slowly (h2.conn.next). A compressed
 /// one is UNIMPLEMENTED.
-pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] waits {
+pub fn receive(mut s: ServerStream) -> Result[Option[Bytes], Status] {
     loop {
         match wire.feed(mut s.deframer, s.data, mut s.at) {
             Ok(Message(take m)) => {
@@ -397,7 +397,7 @@ pub fn set_trailing_metadata(
     Ok(())
 }
 
-fn send_head(mut s: ServerStream) -> Result[(), Status] waits {
+fn send_head(mut s: ServerStream) -> Result[(), Status] {
     if s.head_sent {
         return Ok(())
     }
@@ -424,7 +424,7 @@ fn framed(message: Bytes) -> Option[Bytes] {
     Some(take out)
 }
 
-fn write_reply(s: ServerStream, body: Bytes) -> Result[(), Status] waits {
+fn write_reply(s: ServerStream, body: Bytes) -> Result[(), Status] {
     match h2.conn.write(s.stream, body, false) {
         Ok(()) => Ok(()),
         Error(e) => Error(server_status(e)),
@@ -433,7 +433,7 @@ fn write_reply(s: ServerStream, body: Bytes) -> Result[(), Status] waits {
 
 /// Sends one response message, after the response head if it has not gone out. The message
 /// can be larger than the handler's budget: h2 copies it in parts that fit.
-pub fn reply(mut s: ServerStream, message: Bytes) -> Result[(), Status] waits {
+pub fn reply(mut s: ServerStream, message: Bytes) -> Result[(), Status] {
     if let Some(_) = s.last {
         return Error(text(Internal, "a response message after the last one"))
     }
@@ -468,7 +468,7 @@ pub fn reply_last(mut s: ServerStream, message: Bytes) -> Result[(), Status] {
 
 /// Ends the call with st: trailers after a response head, a Trailers-Only response
 /// without one.
-fn end_call(mut s: ServerStream, take st: Status) waits {
+fn end_call(mut s: ServerStream, take st: Status) {
     s.room = None
     let mut last = take st
     let mut all: List[(String, Bytes)] = core.replace(mut s.trailing, list.new())
@@ -521,7 +521,7 @@ pub fn app[S: shareable + send](
 }
 
 /// Answers one request stream. For hirsel.ai/grpc_server, as h2 runs it for every request.
-pub fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) waits {
+pub fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) {
     let mut stream = take opened
     let (head, request_ended) = match h2.conn.next(stream) {
         Ok(Head(take f, end_stream)) => (take f, end_stream),
@@ -632,7 +632,7 @@ pub fn handle[S: shareable + send](app: App[S], take opened: h2.conn.Stream) wai
 
 /// The one request message of a unary or server-streaming call. Another number of
 /// requests is UNIMPLEMENTED (the server side of the protocol's cardinality rule).
-pub fn receive_one(mut s: ServerStream) -> Result[Bytes, Status] waits {
+pub fn receive_one(mut s: ServerStream) -> Result[Bytes, Status] {
     let request = match receive(mut s)? {
         Some(take m) => take m,
         None => return Error(text(Unimplemented, "the call needs one request message")),
@@ -647,8 +647,8 @@ fn unary_call[S](
     state: S,
     mut s: ServerStream,
     ctx: Context,
-    h: fn(S, Bytes, Context) -> Result[Bytes, Status] waits,
-) -> Result[(), Status] waits {
+    h: fn(S, Bytes, Context) -> Result[Bytes, Status],
+) -> Result[(), Status] {
     let request = receive_one(mut s)?
     let response = h(state, request, ctx)?
     match framed(response) {
@@ -672,7 +672,7 @@ pub fn serve_connection[S: shareable + send](
     take routes: Router[S],
     take state: S,
     cfg: ServerConfig,
-) -> Result[(), h2.conn.Error] waits {
+) -> Result[(), h2.conn.Error] {
     let (take options, take served) = app(clock, take routes, take state, cfg)
     h2.conn.serve_connection(
         tasks,

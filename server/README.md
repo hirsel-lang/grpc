@@ -12,8 +12,8 @@ this and adds `grpc` and `h2`.
 pub fn serve[X: cross, S: shareable + send](take listeners: List[Listener], clock: Clock,
     tasks: Tasks, err: Stderr, take identities: List[std.https.Identity],
     limits: h2_server.ServerLimits, take control: h2_server.Control, take seeds: List[X],
-    make: fn(take X, u64) -> Option[(grpc.ServerConfig, grpc.Router[S], S)] waits)
-    -> Result[(), h2.conn.Error] waits
+    make: fn(take X, u64) -> Option[(grpc.ServerConfig, grpc.Router[S], S)])
+    -> Result[(), h2.conn.Error]
 ```
 
 Give `serve` one seed for each HTTP/2 unit. The factory receives that seed and the

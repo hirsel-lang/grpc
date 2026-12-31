@@ -49,7 +49,7 @@ pub fn channel(
     t: h2.conn.Target,
     cfg: ChannelConfig,
     until: Until,
-) -> Result[Channel, Status] waits {
+) -> Result[Channel, Status] {
     let made = if cfg.tls {
         h2.conn.connect(n, tasks, clock, t, clone(cfg.connection), until)
     } else {
@@ -75,7 +75,7 @@ pub fn channel(
 }
 
 /// Sends GOAWAY, lets live calls finish until until, and closes the connection.
-pub fn close(take ch: Channel, until: Until) waits {
+pub fn close(take ch: Channel, until: Until) {
     let Channel(connection: take connection, ..) = take ch
     let _ = h2.conn.close(take connection, until)
 }
@@ -257,7 +257,7 @@ fn request_head(
 /// Opens a call on path ("/package.Service/Method"). Metadata that breaks the rules is
 /// INVALID_ARGUMENT and a deadline already passed is DEADLINE_EXCEEDED, both before any
 /// stream opens.
-pub fn open(ch: Channel, path: String, o: CallOptions) -> Result[ClientStream, Status] waits {
+pub fn open(ch: Channel, path: String, o: CallOptions) -> Result[ClientStream, Status] {
     if let Error(_) = wire.check_metadata(o.metadata) {
         return Error(text(InvalidArgument, "metadata key or value is not allowed"))
     }
@@ -291,7 +291,7 @@ pub fn open(ch: Channel, path: String, o: CallOptions) -> Result[ClientStream, S
 }
 
 /// Ends the call locally with st, resetting the stream if it is still held.
-fn end_with(mut s: ClientStream, take st: Status) waits {
+fn end_with(mut s: ClientStream, take st: Status) {
     if let Some(take stream) = core.replace(mut s.stream, None) {
         h2.conn.cancel(take stream)
     }
@@ -301,14 +301,14 @@ fn end_with(mut s: ClientStream, take st: Status) waits {
 /// Sends one message. If the call has already ended, the error is its status, whose code
 /// is Ok when the server finished cleanly without reading the rest; recv still returns
 /// the messages that arrived before the end.
-pub fn send(mut s: ClientStream, message: Bytes) -> Result[(), Status] waits {
+pub fn send(mut s: ClientStream, message: Bytes) -> Result[(), Status] {
     let mut framed: Bytes = list.with_capacity(list.len(message) + wire.PREFIX_LEN)
     wire.put_message(message, mut framed)
     write(mut s, framed, false)
 }
 
 /// Ends the request side. The server's messages and status are still read with recv.
-pub fn close_send(mut s: ClientStream) -> Result[(), Status] waits {
+pub fn close_send(mut s: ClientStream) -> Result[(), Status] {
     let nothing: Bytes = list.new()
     match write(mut s, nothing, true) {
         Ok(()) => Ok(()),
@@ -320,7 +320,7 @@ pub fn close_send(mut s: ClientStream) -> Result[(), Status] waits {
     }
 }
 
-fn write(mut s: ClientStream, body: Bytes, end_stream: bool) -> Result[(), Status] waits {
+fn write(mut s: ClientStream, body: Bytes, end_stream: bool) -> Result[(), Status] {
     if let Some(st) = s.ended {
         return Error(clone(st))
     }
@@ -359,7 +359,7 @@ fn write(mut s: ClientStream, body: Bytes, end_stream: bool) -> Result[(), Statu
 
 /// The next message, or None when the call ended with OK trailers. Every other end is
 /// the call's Status; after the end, recv repeats it.
-pub fn recv(mut s: ClientStream) -> Result[Option[Bytes], Status] waits {
+pub fn recv(mut s: ClientStream) -> Result[Option[Bytes], Status] {
     if s.ready_at < list.len(s.ready) {
         let m: Bytes = core.replace(mut s.ready[s.ready_at], list.new())
         s.ready_at += 1
@@ -368,7 +368,7 @@ pub fn recv(mut s: ClientStream) -> Result[Option[Bytes], Status] waits {
     pull(mut s)
 }
 
-fn pull(mut s: ClientStream) -> Result[Option[Bytes], Status] waits {
+fn pull(mut s: ClientStream) -> Result[Option[Bytes], Status] {
     loop {
         if let Some(st) = s.ended {
             if st.code == Ok {
@@ -474,7 +474,7 @@ pub fn final_status(s: ClientStream) -> Option[Status] {
 }
 
 /// Abandons the call: RST_STREAM(CANCEL).
-pub fn cancel(take s: ClientStream) waits {
+pub fn cancel(take s: ClientStream) {
     let mut call = take s
     end_with(mut call, text(Cancelled, "cancelled by the caller"))
 }
@@ -482,7 +482,7 @@ pub fn cancel(take s: ClientStream) waits {
 /// Half-closes and reads the call's one response. A call that ends OK with no message,
 /// or sends a second one, is INTERNAL (the client side of the protocol's cardinality
 /// rule).
-pub fn close_and_recv(mut s: ClientStream) -> Result[Bytes, Status] waits {
+pub fn close_and_recv(mut s: ClientStream) -> Result[Bytes, Status] {
     close_send(mut s)?
     let response = match recv(mut s)? {
         Some(take m) => take m,
@@ -504,7 +504,7 @@ pub fn server_stream(
     path: String,
     request: Bytes,
     o: CallOptions,
-) -> Result[ClientStream, Status] waits {
+) -> Result[ClientStream, Status] {
     let mut s = open(ch, path, o)?
     if let Error(st) = send(mut s, request) {
         if st.code != Ok {
@@ -521,7 +521,7 @@ pub fn unary(
     path: String,
     request: Bytes,
     o: CallOptions,
-) -> Result[Bytes, Status] waits {
+) -> Result[Bytes, Status] {
     let mut s = open(ch, path, o)?
     if let Error(st) = send(mut s, request) {
         if st.code != Ok {

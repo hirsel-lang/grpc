@@ -5,7 +5,7 @@ pub fn test_service_empty_call(
     _pb_ch: grpc.Channel,
     _pb_req: Empty,
     _pb_o: grpc.CallOptions,
-) -> Result[Empty, grpc.Status] waits {
+) -> Result[Empty, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_req))
     empty_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(_pb_ch, "/grpc.testing.TestService/EmptyCall", _pb_out, _pb_o)?
@@ -24,7 +24,7 @@ pub fn test_service_unary_call(
     _pb_ch: grpc.Channel,
     _pb_req: SimpleRequest,
     _pb_o: grpc.CallOptions,
-) -> Result[SimpleResponse, grpc.Status] waits {
+) -> Result[SimpleResponse, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(simple_request_size(_pb_req))
     simple_request_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(_pb_ch, "/grpc.testing.TestService/UnaryCall", _pb_out, _pb_o)?
@@ -43,7 +43,7 @@ pub fn test_service_cacheable_unary_call(
     _pb_ch: grpc.Channel,
     _pb_req: SimpleRequest,
     _pb_o: grpc.CallOptions,
-) -> Result[SimpleResponse, grpc.Status] waits {
+) -> Result[SimpleResponse, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(simple_request_size(_pb_req))
     simple_request_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(_pb_ch, "/grpc.testing.TestService/CacheableUnaryCall", _pb_out, _pb_o)?
@@ -62,7 +62,7 @@ pub fn test_service_streaming_output_call(
     _pb_ch: grpc.Channel,
     _pb_req: StreamingOutputCallRequest,
     _pb_o: grpc.CallOptions,
-) -> Result[grpc.ClientStream, grpc.Status] waits {
+) -> Result[grpc.ClientStream, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(streaming_output_call_request_size(_pb_req))
     streaming_output_call_request_encode(_pb_req, mut _pb_out)
     grpc.server_stream(_pb_ch, "/grpc.testing.TestService/StreamingOutputCall", _pb_out, _pb_o)
@@ -70,7 +70,7 @@ pub fn test_service_streaming_output_call(
 
 pub fn test_service_streaming_output_call_next(
     mut _pb_s: grpc.ClientStream,
-) -> Result[Option[StreamingOutputCallResponse], grpc.Status] waits {
+) -> Result[Option[StreamingOutputCallResponse], grpc.Status] {
     match grpc.recv(mut _pb_s)? {
         Some(
             _pb_in,
@@ -90,14 +90,14 @@ pub fn test_service_streaming_output_call_next(
 pub fn test_service_streaming_input_call(
     _pb_ch: grpc.Channel,
     _pb_o: grpc.CallOptions,
-) -> Result[grpc.ClientStream, grpc.Status] waits {
+) -> Result[grpc.ClientStream, grpc.Status] {
     grpc.open(_pb_ch, "/grpc.testing.TestService/StreamingInputCall", _pb_o)
 }
 
 pub fn test_service_streaming_input_call_send(
     mut _pb_s: grpc.ClientStream,
     _pb_req: StreamingInputCallRequest,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(streaming_input_call_request_size(_pb_req))
     streaming_input_call_request_encode(_pb_req, mut _pb_out)
     grpc.send(mut _pb_s, _pb_out)
@@ -105,7 +105,7 @@ pub fn test_service_streaming_input_call_send(
 
 pub fn test_service_streaming_input_call_finish(
     mut _pb_s: grpc.ClientStream,
-) -> Result[StreamingInputCallResponse, grpc.Status] waits {
+) -> Result[StreamingInputCallResponse, grpc.Status] {
     let _pb_in = grpc.close_and_recv(mut _pb_s)?
     Ok(
         streaming_input_call_response_decode(
@@ -121,14 +121,14 @@ pub fn test_service_streaming_input_call_finish(
 pub fn test_service_full_duplex_call(
     _pb_ch: grpc.Channel,
     _pb_o: grpc.CallOptions,
-) -> Result[grpc.ClientStream, grpc.Status] waits {
+) -> Result[grpc.ClientStream, grpc.Status] {
     grpc.open(_pb_ch, "/grpc.testing.TestService/FullDuplexCall", _pb_o)
 }
 
 pub fn test_service_full_duplex_call_send(
     mut _pb_s: grpc.ClientStream,
     _pb_req: StreamingOutputCallRequest,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(streaming_output_call_request_size(_pb_req))
     streaming_output_call_request_encode(_pb_req, mut _pb_out)
     grpc.send(mut _pb_s, _pb_out)
@@ -136,7 +136,7 @@ pub fn test_service_full_duplex_call_send(
 
 pub fn test_service_full_duplex_call_next(
     mut _pb_s: grpc.ClientStream,
-) -> Result[Option[StreamingOutputCallResponse], grpc.Status] waits {
+) -> Result[Option[StreamingOutputCallResponse], grpc.Status] {
     match grpc.recv(mut _pb_s)? {
         Some(
             _pb_in,
@@ -156,14 +156,14 @@ pub fn test_service_full_duplex_call_next(
 pub fn test_service_half_duplex_call(
     _pb_ch: grpc.Channel,
     _pb_o: grpc.CallOptions,
-) -> Result[grpc.ClientStream, grpc.Status] waits {
+) -> Result[grpc.ClientStream, grpc.Status] {
     grpc.open(_pb_ch, "/grpc.testing.TestService/HalfDuplexCall", _pb_o)
 }
 
 pub fn test_service_half_duplex_call_send(
     mut _pb_s: grpc.ClientStream,
     _pb_req: StreamingOutputCallRequest,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(streaming_output_call_request_size(_pb_req))
     streaming_output_call_request_encode(_pb_req, mut _pb_out)
     grpc.send(mut _pb_s, _pb_out)
@@ -171,7 +171,7 @@ pub fn test_service_half_duplex_call_send(
 
 pub fn test_service_half_duplex_call_next(
     mut _pb_s: grpc.ClientStream,
-) -> Result[Option[StreamingOutputCallResponse], grpc.Status] waits {
+) -> Result[Option[StreamingOutputCallResponse], grpc.Status] {
     match grpc.recv(mut _pb_s)? {
         Some(
             _pb_in,
@@ -192,7 +192,7 @@ pub fn test_service_unimplemented_call(
     _pb_ch: grpc.Channel,
     _pb_req: Empty,
     _pb_o: grpc.CallOptions,
-) -> Result[Empty, grpc.Status] waits {
+) -> Result[Empty, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_req))
     empty_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(_pb_ch, "/grpc.testing.TestService/UnimplementedCall", _pb_out, _pb_o)?
@@ -208,33 +208,29 @@ pub fn test_service_unimplemented_call(
 }
 
 pub type TestServiceHandlers[S] {
-    empty_call: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status] waits,
-    unary_call: fn(S, SimpleRequest, grpc.Context) -> Result[SimpleResponse, grpc.Status] waits,
-    cacheable_unary_call: fn(
-        S,
-        SimpleRequest,
-        grpc.Context,
-    ) -> Result[SimpleResponse, grpc.Status] waits,
+    empty_call: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status],
+    unary_call: fn(S, SimpleRequest, grpc.Context) -> Result[SimpleResponse, grpc.Status],
+    cacheable_unary_call: fn(S, SimpleRequest, grpc.Context) -> Result[SimpleResponse, grpc.Status],
     streaming_output_call: fn(
         S,
         StreamingOutputCallRequest,
         mut grpc.ServerStream,
         grpc.Context,
-    ) -> Result[(), grpc.Status] waits,
+    ) -> Result[(), grpc.Status],
     streaming_input_call: fn(
         S,
         mut grpc.ServerStream,
         grpc.Context,
-    ) -> Result[StreamingInputCallResponse, grpc.Status] waits,
-    full_duplex_call: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
-    half_duplex_call: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
-    unimplemented_call: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status] waits,
+    ) -> Result[StreamingInputCallResponse, grpc.Status],
+    full_duplex_call: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
+    half_duplex_call: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
+    unimplemented_call: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status],
 }
 
 pub fn test_service_streaming_output_call_reply(
     mut _pb_s: grpc.ServerStream,
     _pb_resp: StreamingOutputCallResponse,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(streaming_output_call_response_size(_pb_resp))
     streaming_output_call_response_encode(_pb_resp, mut _pb_out)
     grpc.reply(mut _pb_s, _pb_out)
@@ -242,7 +238,7 @@ pub fn test_service_streaming_output_call_reply(
 
 pub fn test_service_streaming_input_call_receive(
     mut _pb_s: grpc.ServerStream,
-) -> Result[Option[StreamingInputCallRequest], grpc.Status] waits {
+) -> Result[Option[StreamingInputCallRequest], grpc.Status] {
     match grpc.receive(mut _pb_s)? {
         Some(
             _pb_in,
@@ -261,7 +257,7 @@ pub fn test_service_streaming_input_call_receive(
 
 pub fn test_service_full_duplex_call_receive(
     mut _pb_s: grpc.ServerStream,
-) -> Result[Option[StreamingOutputCallRequest], grpc.Status] waits {
+) -> Result[Option[StreamingOutputCallRequest], grpc.Status] {
     match grpc.receive(mut _pb_s)? {
         Some(
             _pb_in,
@@ -281,7 +277,7 @@ pub fn test_service_full_duplex_call_receive(
 pub fn test_service_full_duplex_call_reply(
     mut _pb_s: grpc.ServerStream,
     _pb_resp: StreamingOutputCallResponse,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(streaming_output_call_response_size(_pb_resp))
     streaming_output_call_response_encode(_pb_resp, mut _pb_out)
     grpc.reply(mut _pb_s, _pb_out)
@@ -289,7 +285,7 @@ pub fn test_service_full_duplex_call_reply(
 
 pub fn test_service_half_duplex_call_receive(
     mut _pb_s: grpc.ServerStream,
-) -> Result[Option[StreamingOutputCallRequest], grpc.Status] waits {
+) -> Result[Option[StreamingOutputCallRequest], grpc.Status] {
     match grpc.receive(mut _pb_s)? {
         Some(
             _pb_in,
@@ -309,7 +305,7 @@ pub fn test_service_half_duplex_call_receive(
 pub fn test_service_half_duplex_call_reply(
     mut _pb_s: grpc.ServerStream,
     _pb_resp: StreamingOutputCallResponse,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(streaming_output_call_response_size(_pb_resp))
     streaming_output_call_response_encode(_pb_resp, mut _pb_out)
     grpc.reply(mut _pb_s, _pb_out)
@@ -320,7 +316,7 @@ pub fn test_service_dispatch[S](
     _pb_state: S,
     mut _pb_s: grpc.ServerStream,
     _pb_ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     if _pb_ctx.path == "/grpc.testing.TestService/EmptyCall" {
         let _pb_call = _pb_h.empty_call
         let _pb_in = grpc.receive_one(mut _pb_s)?
@@ -413,7 +409,7 @@ pub fn test_service_dispatch[S](
 
 pub fn test_service_register[S](
     mut _pb_r: grpc.Router[S],
-    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
+    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
 ) {
     grpc.stream_method(mut _pb_r, "/grpc.testing.TestService/EmptyCall", _pb_serve)
     grpc.stream_method(mut _pb_r, "/grpc.testing.TestService/UnaryCall", _pb_serve)
@@ -429,7 +425,7 @@ pub fn unimplemented_service_unimplemented_call(
     _pb_ch: grpc.Channel,
     _pb_req: Empty,
     _pb_o: grpc.CallOptions,
-) -> Result[Empty, grpc.Status] waits {
+) -> Result[Empty, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_req))
     empty_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(
@@ -450,7 +446,7 @@ pub fn unimplemented_service_unimplemented_call(
 }
 
 pub type UnimplementedServiceHandlers[S] {
-    unimplemented_call: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status] waits,
+    unimplemented_call: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status],
 }
 
 pub fn unimplemented_service_dispatch[S](
@@ -458,7 +454,7 @@ pub fn unimplemented_service_dispatch[S](
     _pb_state: S,
     mut _pb_s: grpc.ServerStream,
     _pb_ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     if _pb_ctx.path == "/grpc.testing.UnimplementedService/UnimplementedCall" {
         let _pb_call = _pb_h.unimplemented_call
         let _pb_in = grpc.receive_one(mut _pb_s)?
@@ -479,7 +475,7 @@ pub fn unimplemented_service_dispatch[S](
 
 pub fn unimplemented_service_register[S](
     mut _pb_r: grpc.Router[S],
-    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
+    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
 ) {
     grpc.stream_method(mut _pb_r, "/grpc.testing.UnimplementedService/UnimplementedCall", _pb_serve)
 }
@@ -488,7 +484,7 @@ pub fn reconnect_service_start(
     _pb_ch: grpc.Channel,
     _pb_req: ReconnectParams,
     _pb_o: grpc.CallOptions,
-) -> Result[Empty, grpc.Status] waits {
+) -> Result[Empty, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(reconnect_params_size(_pb_req))
     reconnect_params_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(_pb_ch, "/grpc.testing.ReconnectService/Start", _pb_out, _pb_o)?
@@ -507,7 +503,7 @@ pub fn reconnect_service_stop(
     _pb_ch: grpc.Channel,
     _pb_req: Empty,
     _pb_o: grpc.CallOptions,
-) -> Result[ReconnectInfo, grpc.Status] waits {
+) -> Result[ReconnectInfo, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_req))
     empty_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(_pb_ch, "/grpc.testing.ReconnectService/Stop", _pb_out, _pb_o)?
@@ -523,8 +519,8 @@ pub fn reconnect_service_stop(
 }
 
 pub type ReconnectServiceHandlers[S] {
-    start: fn(S, ReconnectParams, grpc.Context) -> Result[Empty, grpc.Status] waits,
-    stop: fn(S, Empty, grpc.Context) -> Result[ReconnectInfo, grpc.Status] waits,
+    start: fn(S, ReconnectParams, grpc.Context) -> Result[Empty, grpc.Status],
+    stop: fn(S, Empty, grpc.Context) -> Result[ReconnectInfo, grpc.Status],
 }
 
 pub fn reconnect_service_dispatch[S](
@@ -532,7 +528,7 @@ pub fn reconnect_service_dispatch[S](
     _pb_state: S,
     mut _pb_s: grpc.ServerStream,
     _pb_ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     if _pb_ctx.path == "/grpc.testing.ReconnectService/Start" {
         let _pb_call = _pb_h.start
         let _pb_in = grpc.receive_one(mut _pb_s)?
@@ -568,7 +564,7 @@ pub fn reconnect_service_dispatch[S](
 
 pub fn reconnect_service_register[S](
     mut _pb_r: grpc.Router[S],
-    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
+    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
 ) {
     grpc.stream_method(mut _pb_r, "/grpc.testing.ReconnectService/Start", _pb_serve)
     grpc.stream_method(mut _pb_r, "/grpc.testing.ReconnectService/Stop", _pb_serve)
@@ -578,7 +574,7 @@ pub fn load_balancer_stats_service_get_client_stats(
     _pb_ch: grpc.Channel,
     _pb_req: LoadBalancerStatsRequest,
     _pb_o: grpc.CallOptions,
-) -> Result[LoadBalancerStatsResponse, grpc.Status] waits {
+) -> Result[LoadBalancerStatsResponse, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(load_balancer_stats_request_size(_pb_req))
     load_balancer_stats_request_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(
@@ -602,7 +598,7 @@ pub fn load_balancer_stats_service_get_client_accumulated_stats(
     _pb_ch: grpc.Channel,
     _pb_req: LoadBalancerAccumulatedStatsRequest,
     _pb_o: grpc.CallOptions,
-) -> Result[LoadBalancerAccumulatedStatsResponse, grpc.Status] waits {
+) -> Result[LoadBalancerAccumulatedStatsResponse, grpc.Status] {
     let mut _pb_out: Bytes = list
         .with_capacity(load_balancer_accumulated_stats_request_size(_pb_req))
     load_balancer_accumulated_stats_request_encode(_pb_req, mut _pb_out)
@@ -628,12 +624,12 @@ pub type LoadBalancerStatsServiceHandlers[S] {
         S,
         LoadBalancerStatsRequest,
         grpc.Context,
-    ) -> Result[LoadBalancerStatsResponse, grpc.Status] waits,
+    ) -> Result[LoadBalancerStatsResponse, grpc.Status],
     get_client_accumulated_stats: fn(
         S,
         LoadBalancerAccumulatedStatsRequest,
         grpc.Context,
-    ) -> Result[LoadBalancerAccumulatedStatsResponse, grpc.Status] waits,
+    ) -> Result[LoadBalancerAccumulatedStatsResponse, grpc.Status],
 }
 
 pub fn load_balancer_stats_service_dispatch[S](
@@ -641,7 +637,7 @@ pub fn load_balancer_stats_service_dispatch[S](
     _pb_state: S,
     mut _pb_s: grpc.ServerStream,
     _pb_ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     if _pb_ctx.path == "/grpc.testing.LoadBalancerStatsService/GetClientStats" {
         let _pb_call = _pb_h.get_client_stats
         let _pb_in = grpc.receive_one(mut _pb_s)?
@@ -678,7 +674,7 @@ pub fn load_balancer_stats_service_dispatch[S](
 
 pub fn load_balancer_stats_service_register[S](
     mut _pb_r: grpc.Router[S],
-    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
+    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
 ) {
     grpc.stream_method(
         mut _pb_r,
@@ -696,7 +692,7 @@ pub fn hook_service_hook(
     _pb_ch: grpc.Channel,
     _pb_req: Empty,
     _pb_o: grpc.CallOptions,
-) -> Result[Empty, grpc.Status] waits {
+) -> Result[Empty, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_req))
     empty_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(_pb_ch, "/grpc.testing.HookService/Hook", _pb_out, _pb_o)?
@@ -715,7 +711,7 @@ pub fn hook_service_set_return_status(
     _pb_ch: grpc.Channel,
     _pb_req: SetReturnStatusRequest,
     _pb_o: grpc.CallOptions,
-) -> Result[Empty, grpc.Status] waits {
+) -> Result[Empty, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(set_return_status_request_size(_pb_req))
     set_return_status_request_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(_pb_ch, "/grpc.testing.HookService/SetReturnStatus", _pb_out, _pb_o)?
@@ -734,7 +730,7 @@ pub fn hook_service_clear_return_status(
     _pb_ch: grpc.Channel,
     _pb_req: Empty,
     _pb_o: grpc.CallOptions,
-) -> Result[Empty, grpc.Status] waits {
+) -> Result[Empty, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_req))
     empty_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(_pb_ch, "/grpc.testing.HookService/ClearReturnStatus", _pb_out, _pb_o)?
@@ -750,13 +746,9 @@ pub fn hook_service_clear_return_status(
 }
 
 pub type HookServiceHandlers[S] {
-    hook: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status] waits,
-    set_return_status: fn(
-        S,
-        SetReturnStatusRequest,
-        grpc.Context,
-    ) -> Result[Empty, grpc.Status] waits,
-    clear_return_status: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status] waits,
+    hook: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status],
+    set_return_status: fn(S, SetReturnStatusRequest, grpc.Context) -> Result[Empty, grpc.Status],
+    clear_return_status: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status],
 }
 
 pub fn hook_service_dispatch[S](
@@ -764,7 +756,7 @@ pub fn hook_service_dispatch[S](
     _pb_state: S,
     mut _pb_s: grpc.ServerStream,
     _pb_ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     if _pb_ctx.path == "/grpc.testing.HookService/Hook" {
         let _pb_call = _pb_h.hook
         let _pb_in = grpc.receive_one(mut _pb_s)?
@@ -815,7 +807,7 @@ pub fn hook_service_dispatch[S](
 
 pub fn hook_service_register[S](
     mut _pb_r: grpc.Router[S],
-    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
+    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
 ) {
     grpc.stream_method(mut _pb_r, "/grpc.testing.HookService/Hook", _pb_serve)
     grpc.stream_method(mut _pb_r, "/grpc.testing.HookService/SetReturnStatus", _pb_serve)
@@ -826,7 +818,7 @@ pub fn xds_update_health_service_set_serving(
     _pb_ch: grpc.Channel,
     _pb_req: Empty,
     _pb_o: grpc.CallOptions,
-) -> Result[Empty, grpc.Status] waits {
+) -> Result[Empty, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_req))
     empty_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(
@@ -850,7 +842,7 @@ pub fn xds_update_health_service_set_not_serving(
     _pb_ch: grpc.Channel,
     _pb_req: Empty,
     _pb_o: grpc.CallOptions,
-) -> Result[Empty, grpc.Status] waits {
+) -> Result[Empty, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(empty_size(_pb_req))
     empty_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(
@@ -874,7 +866,7 @@ pub fn xds_update_health_service_send_hook_request(
     _pb_ch: grpc.Channel,
     _pb_req: HookRequest,
     _pb_o: grpc.CallOptions,
-) -> Result[HookResponse, grpc.Status] waits {
+) -> Result[HookResponse, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(hook_request_size(_pb_req))
     hook_request_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(
@@ -895,9 +887,9 @@ pub fn xds_update_health_service_send_hook_request(
 }
 
 pub type XdsUpdateHealthServiceHandlers[S] {
-    set_serving: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status] waits,
-    set_not_serving: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status] waits,
-    send_hook_request: fn(S, HookRequest, grpc.Context) -> Result[HookResponse, grpc.Status] waits,
+    set_serving: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status],
+    set_not_serving: fn(S, Empty, grpc.Context) -> Result[Empty, grpc.Status],
+    send_hook_request: fn(S, HookRequest, grpc.Context) -> Result[HookResponse, grpc.Status],
 }
 
 pub fn xds_update_health_service_dispatch[S](
@@ -905,7 +897,7 @@ pub fn xds_update_health_service_dispatch[S](
     _pb_state: S,
     mut _pb_s: grpc.ServerStream,
     _pb_ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     if _pb_ctx.path == "/grpc.testing.XdsUpdateHealthService/SetServing" {
         let _pb_call = _pb_h.set_serving
         let _pb_in = grpc.receive_one(mut _pb_s)?
@@ -956,7 +948,7 @@ pub fn xds_update_health_service_dispatch[S](
 
 pub fn xds_update_health_service_register[S](
     mut _pb_r: grpc.Router[S],
-    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
+    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
 ) {
     grpc.stream_method(mut _pb_r, "/grpc.testing.XdsUpdateHealthService/SetServing", _pb_serve)
     grpc.stream_method(mut _pb_r, "/grpc.testing.XdsUpdateHealthService/SetNotServing", _pb_serve)
@@ -967,7 +959,7 @@ pub fn xds_update_client_configure_service_configure(
     _pb_ch: grpc.Channel,
     _pb_req: ClientConfigureRequest,
     _pb_o: grpc.CallOptions,
-) -> Result[ClientConfigureResponse, grpc.Status] waits {
+) -> Result[ClientConfigureResponse, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(client_configure_request_size(_pb_req))
     client_configure_request_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(
@@ -992,7 +984,7 @@ pub type XdsUpdateClientConfigureServiceHandlers[S] {
         S,
         ClientConfigureRequest,
         grpc.Context,
-    ) -> Result[ClientConfigureResponse, grpc.Status] waits,
+    ) -> Result[ClientConfigureResponse, grpc.Status],
 }
 
 pub fn xds_update_client_configure_service_dispatch[S](
@@ -1000,7 +992,7 @@ pub fn xds_update_client_configure_service_dispatch[S](
     _pb_state: S,
     mut _pb_s: grpc.ServerStream,
     _pb_ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     if _pb_ctx.path == "/grpc.testing.XdsUpdateClientConfigureService/Configure" {
         let _pb_call = _pb_h.configure
         let _pb_in = grpc.receive_one(mut _pb_s)?
@@ -1021,7 +1013,7 @@ pub fn xds_update_client_configure_service_dispatch[S](
 
 pub fn xds_update_client_configure_service_register[S](
     mut _pb_r: grpc.Router[S],
-    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
+    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
 ) {
     grpc.stream_method(
         mut _pb_r,

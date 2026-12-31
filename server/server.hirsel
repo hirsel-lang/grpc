@@ -2,13 +2,13 @@
 type UnitSeed[X: cross, S: shareable + send]: cross {
     clock: Clock,
     seed: X,
-    make: fn(take X, u64) -> Option[(grpc.ServerConfig, grpc.Router[S], S)] waits,
+    make: fn(take X, u64) -> Option[(grpc.ServerConfig, grpc.Router[S], S)],
 }
 
 fn make_app[X: cross, S: shareable + send](
     take input: UnitSeed[X, S],
     index: u64,
-) -> Option[(h2.conn.Options, grpc.App[S])] waits {
+) -> Option[(h2.conn.Options, grpc.App[S])] {
     let UnitSeed(clock, seed: take seed, make) = take input
     let Some((take cfg, take routes, take state)) = make(take seed, index) else {
         return None
@@ -27,8 +27,8 @@ pub fn serve[X: cross, S: shareable + send](
     limits: h2_server.ServerLimits,
     take control: h2_server.Control,
     take seeds: List[X],
-    make: fn(take X, u64) -> Option[(grpc.ServerConfig, grpc.Router[S], S)] waits,
-) -> Result[(), h2.conn.Error] waits {
+    make: fn(take X, u64) -> Option[(grpc.ServerConfig, grpc.Router[S], S)],
+) -> Result[(), h2.conn.Error] {
     let mut inputs: List[UnitSeed[X, S]] = list.new()
     let mut pending = take seeds
     list.reverse(mut pending)
@@ -38,7 +38,7 @@ pub fn serve[X: cross, S: shareable + send](
     let factory: fn(
         take UnitSeed[X, S],
         u64,
-    ) -> Option[(h2.conn.Options, grpc.App[S])] waits = make_app
+    ) -> Option[(h2.conn.Options, grpc.App[S])] = make_app
     h2_server.serve(
         take listeners,
         clock,

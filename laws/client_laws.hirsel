@@ -11,12 +11,12 @@ type LawLink: send {
     config: std.sim.net.Config
 }
 
-fn law_clock(take initial: std.sim.world.World) waits {
+fn law_clock(take initial: std.sim.world.World) {
     let mut world = take initial
     std.sim.world.run(mut world)
 }
 
-fn law_network(take link: LawLink) waits {
+fn law_network(take link: LawLink) {
     let LawLink(port: take port, tasks, net, clock, plan: take initial, config) = take link
     let mut plan = take initial
     let mut network = std.sim.net.new(config)
@@ -173,7 +173,7 @@ fn pong() -> Bytes {
     own(b"\x00\x00\x00\x00\x04pong")
 }
 
-fn write_all(mut w: WriteHalf, b: Bytes, until: Until) -> Result[(), NetError] waits {
+fn write_all(mut w: WriteHalf, b: Bytes, until: Until) -> Result[(), NetError] {
     std.net.send_all(mut w, b, b"", until)
         ?=> |e| match e.cause {
             Network(error) => error,
@@ -182,7 +182,7 @@ fn write_all(mut w: WriteHalf, b: Bytes, until: Until) -> Result[(), NetError] w
     Ok(())
 }
 
-fn read_exact(mut r: ReadHalf, n: u64) -> Result[Bytes, NetError] waits {
+fn read_exact(mut r: ReadHalf, n: u64) -> Result[Bytes, NetError] {
     let mut b: Bytes = list.with_capacity(n)
     if !std.net.read_exact(mut r, mut b, n, Never)? {
         return Error(Reset)
@@ -198,7 +198,7 @@ type Frame: send {
     at_ns: u64
 }
 
-fn read_frame(mut r: ReadHalf, clock: Clock) -> Result[Frame, NetError] waits {
+fn read_frame(mut r: ReadHalf, clock: Clock) -> Result[Frame, NetError] {
     let head = read_exact(mut r, 9)?
     let mut n: u64 = 0
     for i in 0u64 .. 3 {
@@ -225,7 +225,7 @@ type Script: send {
     reply: Bytes
 }
 
-fn scripted(take job: Script) -> Result[List[Frame], String] waits {
+fn scripted(take job: Script) -> Result[List[Frame], String] {
     let Script(listener: take l, clock, reply: take reply) = take job
     let mut listener = take l
     let Ok((take socket, _)) = host.accept(mut listener, Never) else {
@@ -277,7 +277,7 @@ fn call(
     reply: Bytes,
     o: grpc.CallOptions,
     act: Act,
-) -> Result[Outcome, String] waits {
+) -> Result[Outcome, String] {
     let Ok(
         (take listener, addr),
     ) = host.listen(world.net, Addr(ip: V4(127, 0, 0, 1), port: 0), 1) else {
@@ -393,7 +393,7 @@ fn expect(
     Ok(())
 }
 
-fn stream_call(tasks: Tasks, world: LawWorld, reply: Bytes) -> Result[Outcome, String] waits {
+fn stream_call(tasks: Tasks, world: LawWorld, reply: Bytes) -> Result[Outcome, String] {
     call(tasks, world, reply, grpc.call_options(), Stream)
 }
 
@@ -416,7 +416,7 @@ fn saw_reset(seen: List[Frame], code: u8) -> bool {
 @test
 fn grpc_status_is_authoritative_and_a_clean_end_without_it_is_internal(
     tasks: Tasks,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let world = law_world(tasks)
     // Response-Headers, one message, Trailers with grpc-status 0.
     expect(
@@ -514,7 +514,7 @@ fn grpc_status_is_authoritative_and_a_clean_end_without_it_is_internal(
 }
 
 @test
-fn status_text_and_metadata_cross_the_wire_decoded(tasks: Tasks) -> Result[(), String] waits {
+fn status_text_and_metadata_cross_the_wire_decoded(tasks: Tasks) -> Result[(), String] {
     let world = law_world(tasks)
     let mut head: Bytes = list.new()
     lit(mut head, ":status", "200")
@@ -602,7 +602,7 @@ fn wants(f: h2.hpack.Fields, name: String, value: Bytes) -> Result[(), String] {
 @test
 fn a_stream_reset_maps_by_its_code_at_every_point_of_a_call(
     tasks: Tasks,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let world = law_world(tasks)
     // (RFC 9113 §7 code, the gRPC code the mapping table gives it).
     let rows: Inline[
@@ -646,7 +646,7 @@ fn a_stream_reset_maps_by_its_code_at_every_point_of_a_call(
 
 // "HTTP to gRPC Status Code Mapping": a response without grpc-status.
 @test
-fn an_http_status_without_grpc_status_maps_by_the_table(tasks: Tasks) -> Result[(), String] waits {
+fn an_http_status_without_grpc_status_maps_by_the_table(tasks: Tasks) -> Result[(), String] {
     let world = law_world(tasks)
     expect("400", stream_call(tasks, world, only("400", "text/plain", "")), Internal, 0)?
     expect("401", stream_call(tasks, world, only("401", "text/plain", "")), Unauthenticated, 0)?
@@ -679,7 +679,7 @@ fn an_http_status_without_grpc_status_maps_by_the_table(tasks: Tasks) -> Result[
 
 // GOAWAY (RFC 9113 §6.8) below the call's stream: the server did not process it.
 @test
-fn goaway_below_the_stream_is_unavailable(tasks: Tasks) -> Result[(), String] waits {
+fn goaway_below_the_stream_is_unavailable(tasks: Tasks) -> Result[(), String] {
     let world = law_world(tasks)
     // Last-Stream-ID 0, NO_ERROR.
     let going = raw_frame(GOAWAY, 0, 0, b"\x00\x00\x00\x00\x00\x00\x00\x00")
@@ -689,7 +689,7 @@ fn goaway_below_the_stream_is_unavailable(tasks: Tasks) -> Result[(), String] wa
 @test
 fn a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes(
     tasks: Tasks,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let world = law_world(tasks)
     // A peer that answers the head and one message, then goes quiet.
     let mut o = grpc.call_options()
@@ -736,7 +736,7 @@ fn a_deadline_sends_grpc_timeout_and_cancels_the_stream_when_it_passes(
 }
 
 @test
-fn refusals_reset_the_stream_and_bad_metadata_opens_none(tasks: Tasks) -> Result[(), String] waits {
+fn refusals_reset_the_stream_and_bad_metadata_opens_none(tasks: Tasks) -> Result[(), String] {
     let world = law_world(tasks)
     // A message one byte over message_max: refused at its prefix, RESOURCE_EXHAUSTED, and
     // the stream is cancelled so the peer stops sending.

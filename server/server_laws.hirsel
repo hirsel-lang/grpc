@@ -32,7 +32,7 @@ fn hoard(
     state: Laws,
     mut s: grpc.ServerStream,
     ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut held: List[Bytes] = list.new()
     while let Some(take m) = grpc.receive(mut s)? {
         list.push(mut held, take m)
@@ -114,7 +114,7 @@ type LargeServer: send {
 fn large_routes(
     take clock: Clock,
     index: u64,
-) -> Option[(grpc.ServerConfig, grpc.Router[Laws], Laws)] waits {
+) -> Option[(grpc.ServerConfig, grpc.Router[Laws], Laws)] {
     let mut routes: grpc.Router[Laws] = grpc.router()
     grpc.unary_method(mut routes, "/law.Large/Decoded", decoded)
     grpc.unary_method(mut routes, "/law.Large/Broken", decoded_and_broken)
@@ -122,7 +122,7 @@ fn large_routes(
     Some((grpc.server_config(), take routes, Laws(clock, page: list.new())))
 }
 
-fn serve_large(take job: LargeServer) -> Result[(), h2.conn.Error] waits {
+fn serve_large(take job: LargeServer) -> Result[(), h2.conn.Error] {
     let LargeServer(listener: take l, clock, tasks, limits, control: take control) = take job
     let mut seeds: List[Clock] = list.new()
     for _ in 0u64 .. limits.units {
@@ -152,7 +152,7 @@ type Loopback {
     ticker: Task[()]
 }
 
-fn tick_loopback(take job: (ClockHand, Receiver[u64], Sender[()])) waits {
+fn tick_loopback(take job: (ClockHand, Receiver[u64], Sender[()])) {
     let (take initial, take requests, take done) = take job
     let mut hand = take initial
     let mut now = 0u64
@@ -184,7 +184,7 @@ fn loopback(tasks: Tasks, n: Net) -> Loopback {
     Loopback(clock, net: n, advance: take advance, done: take done, ticker: take ticker)
 }
 
-fn advance(world: Loopback, by: u64) waits {
+fn advance(world: Loopback, by: u64) {
     result.unwrap(channel.send(world.advance, host.mono_ns(world.clock) + by))
     result.unwrap(channel.receive(world.done))
 }
@@ -195,7 +195,7 @@ type Large {
     addr: Addr
 }
 
-fn start_large(tasks: Tasks, n: Net, unit_bytes: u64) -> Result[Large, String] waits {
+fn start_large(tasks: Tasks, n: Net, unit_bytes: u64) -> Result[Large, String] {
     start_large_group(tasks, n, unit_bytes, 1, 4)
 }
 
@@ -205,7 +205,7 @@ fn start_large_group(
     unit_bytes: u64,
     units: u64,
     connections_per_unit: u64,
-) -> Result[Large, String] waits {
+) -> Result[Large, String] {
     let world = loopback(tasks, n)
     let Ok(
         (take listener, addr),
@@ -242,7 +242,7 @@ fn start_large_group(
     Ok(Large(server: take server, world: take world, addr))
 }
 
-fn stop_large(take l: Large) waits {
+fn stop_large(take l: Large) {
     let Large(server: take server, world: take world, ..) = take l
     let mut child = take server
     task.cancel(mut child)
@@ -250,7 +250,7 @@ fn stop_large(take l: Large) waits {
     let _ = take world
 }
 
-fn large_channel(l: Large, tasks: Tasks) -> Result[grpc.Channel, String] waits {
+fn large_channel(l: Large, tasks: Tasks) -> Result[grpc.Channel, String] {
     let mut cfg = grpc.channel_config()
     cfg.tls = false
     let target = h2.conn.Target(addr: l.addr, name: string.from("law.test"), trust: System)
@@ -261,7 +261,7 @@ fn large_channel(l: Large, tasks: Tasks) -> Result[grpc.Channel, String] waits {
 }
 
 /// The page's length and last byte come back from /law.Large/Decoded.
-fn arrives(ch: grpc.Channel, page: Bytes, step: String) -> Result[(), String] waits {
+fn arrives(ch: grpc.Channel, page: Bytes, step: String) -> Result[(), String] {
     let mut want: Bytes = list.new()
     put_u32(mut want, list.len(page))
     list.push(mut want, page[list.len(page) - 1])
@@ -279,7 +279,7 @@ fn arrives(ch: grpc.Channel, page: Bytes, step: String) -> Result[(), String] wa
 fn a_four_mebibyte_message_arrives_and_decodes_and_its_room_comes_back(
     tasks: Tasks,
     n: Net,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     // Half of 16 MiB: each large message needs everything the server lends.
     let l = start_large(tasks, n, 16 * MIB)?
     let page = page_bytes(4 * MIB)
@@ -311,7 +311,7 @@ fn a_four_mebibyte_message_arrives_and_decodes_and_its_room_comes_back(
 fn fresh_connections_decode_four_mebibytes_after_failures_across_units(
     tasks: Tasks,
     n: Net,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let l = start_large_group(tasks, n, 16 * MIB, 2, 2)?
     let page = page_bytes(4 * MIB)
     for _ in 0u64 .. 6 {
@@ -337,7 +337,7 @@ fn fresh_connections_decode_four_mebibytes_after_failures_across_units(
 fn a_call_waits_for_its_connections_room_while_another_ones_calls_go_on(
     tasks: Tasks,
     n: Net,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     // Half of 24 MiB: 8 MiB for one connection and 4 MiB for the others.
     let l = start_large(tasks, n, 24 * MIB)?
     let page = page_bytes(4 * MIB)
@@ -376,7 +376,7 @@ fn a_call_waits_for_its_connections_room_while_another_ones_calls_go_on(
 /// Sends /law.Large/Decoded the page on each of count streams of one connection at once, a
 /// frame of each in turn as far as the windows go, but only the first MiB on stream stalled.
 /// Returns the last byte of each grpc-status, in stream order.
-fn calls_at_once(l: Large, count: u32, page: Bytes, stalled: u32) -> Result[Bytes, String] waits {
+fn calls_at_once(l: Large, count: u32, page: Bytes, stalled: u32) -> Result[Bytes, String] {
     let Ok(take socket) = host.connect(l.world.net, l.addr, Never) else {
         return Error("the uploading client could not connect")
     }
@@ -480,7 +480,7 @@ fn calls_at_once(l: Large, count: u32, page: Bytes, stalled: u32) -> Result[Byte
 fn sixteen_large_calls_at_once_on_one_connection_all_finish(
     tasks: Tasks,
     n: Net,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let l = start_large(tasks, n, 16 * MIB)?
     let begun = host.mono_ns(l.world.clock)
     let got = calls_at_once(l, 16, page_bytes(4 * MIB), 0)?
@@ -501,7 +501,7 @@ fn sixteen_large_calls_at_once_on_one_connection_all_finish(
 fn a_sender_that_stops_loses_the_room_others_wait_for(
     tasks: Tasks,
     n: Net,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     let l = start_large(tasks, n, 16 * MIB)?
     let begun = host.mono_ns(l.world.clock)
     let got = calls_at_once(l, 8, page_bytes(4 * MIB), 5)?
@@ -517,7 +517,7 @@ fn a_sender_that_stops_loses_the_room_others_wait_for(
 
 /// A connection that announces 4 MiB on each of eight streams and sends none of it, once
 /// the server has read all of that.
-fn announce(l: Large) -> Result[(ReadHalf, WriteHalf), String] waits {
+fn announce(l: Large) -> Result[(ReadHalf, WriteHalf), String] {
     let Ok(take socket) = host.connect(l.world.net, l.addr, Never) else {
         return Error("the announcing client could not connect")
     }
@@ -554,7 +554,7 @@ fn announce(l: Large) -> Result[(ReadHalf, WriteHalf), String] waits {
 fn announced_messages_that_never_come_leave_a_large_message_its_room(
     tasks: Tasks,
     n: Net,
-) -> Result[(), String] waits {
+) -> Result[(), String] {
     // Half of 24 MiB is lent: 12 MiB for the 64 MiB announced and the 8 MiB needed.
     let l = start_large(tasks, n, 24 * MIB)?
     let b = large_channel(l, tasks)?
@@ -612,7 +612,7 @@ fn lit(mut block: Bytes, name: String, value: String) {
     list.append(mut block, string.as_bytes(value))
 }
 
-fn write_all(mut w: WriteHalf, b: Bytes, until: Until) -> Result[(), NetError] waits {
+fn write_all(mut w: WriteHalf, b: Bytes, until: Until) -> Result[(), NetError] {
     let end = list.len(b)
     let mut at: u64 = 0
     while at < end {
@@ -627,7 +627,7 @@ fn write_all(mut w: WriteHalf, b: Bytes, until: Until) -> Result[(), NetError] w
     Ok(())
 }
 
-fn read_exact(mut r: ReadHalf, n: u64) -> Result[Bytes, NetError] waits {
+fn read_exact(mut r: ReadHalf, n: u64) -> Result[Bytes, NetError] {
     let mut b: Bytes = list.with_capacity(n)
     while list.len(b) < n {
         match host.recv_bounded(mut r, mut b, n - list.len(b), Never) {
@@ -647,7 +647,7 @@ type Frame: send {
     at_ns: u64
 }
 
-fn read_frame(mut r: ReadHalf, clock: Clock) -> Result[Frame, NetError] waits {
+fn read_frame(mut r: ReadHalf, clock: Clock) -> Result[Frame, NetError] {
     let head = read_exact(mut r, 9)?
     let mut n: u64 = 0
     for i in 0u64 .. 3 {

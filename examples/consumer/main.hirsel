@@ -16,7 +16,7 @@ fn greet(app: App, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc.Stat
     Ok(take reply)
 }
 
-fn sim_clock(take initial: std.sim.world.World) waits {
+fn sim_clock(take initial: std.sim.world.World) {
     let mut world = take initial
     std.sim.world.run(mut world)
 }
@@ -29,7 +29,7 @@ type SimLink: send {
     plan: std.sim.world.Plan
 }
 
-fn sim_network(take link: SimLink) waits {
+fn sim_network(take link: SimLink) {
     let SimLink(port: take port, tasks, net, clock, plan: take initial) = take link
     let mut plan = take initial
     let mut network = std
@@ -46,7 +46,7 @@ type ServerJob: send {
     tasks: Tasks
 }
 
-fn run_server(take job: ServerJob) -> Result[(), h2.conn.Error] waits {
+fn run_server(take job: ServerJob) -> Result[(), h2.conn.Error] {
     let ServerJob(listener: take l, clock, tasks) = take job
     let mut routes: grpc.Router[App] = grpc.router()
     grpc.unary_method(mut routes, "/demo.Greeter/Greet", greet)
@@ -62,7 +62,7 @@ fn run_server(take job: ServerJob) -> Result[(), h2.conn.Error] waits {
     grpc.serve_connection(tasks, clock, None, take r, take w, take routes, take app, cfg)
 }
 
-fn ask(n: Net, tasks: Tasks, clock: Clock, addr: Addr) -> Result[Bytes, grpc.Status] waits {
+fn ask(n: Net, tasks: Tasks, clock: Clock, addr: Addr) -> Result[Bytes, grpc.Status] {
     let until = At(clock, 1000000000)
     let target = h2.conn.Target(addr, name: string.from("localhost"), trust: System)
     let mut cfg = grpc.channel_config()
@@ -74,7 +74,7 @@ fn ask(n: Net, tasks: Tasks, clock: Clock, addr: Addr) -> Result[Bytes, grpc.Sta
     answer
 }
 
-pub fn main(tasks: Tasks) -> Result[(), Exit] waits {
+pub fn main(tasks: Tasks) -> Result[(), Exit] {
     let (take initial, clock) = std.sim.world.new(7, 0, 0)
     let mut world = take initial
     let plan = std.sim.world.detach(mut world)

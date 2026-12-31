@@ -5,7 +5,7 @@ pub fn benchmark_service_unary_call(
     _pb_ch: grpc.Channel,
     _pb_req: SimpleRequest,
     _pb_o: grpc.CallOptions,
-) -> Result[SimpleResponse, grpc.Status] waits {
+) -> Result[SimpleResponse, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(simple_request_size(_pb_req))
     simple_request_encode(_pb_req, mut _pb_out)
     let _pb_in = grpc.unary(_pb_ch, "/grpc.testing.BenchmarkService/UnaryCall", _pb_out, _pb_o)?
@@ -23,14 +23,14 @@ pub fn benchmark_service_unary_call(
 pub fn benchmark_service_streaming_call(
     _pb_ch: grpc.Channel,
     _pb_o: grpc.CallOptions,
-) -> Result[grpc.ClientStream, grpc.Status] waits {
+) -> Result[grpc.ClientStream, grpc.Status] {
     grpc.open(_pb_ch, "/grpc.testing.BenchmarkService/StreamingCall", _pb_o)
 }
 
 pub fn benchmark_service_streaming_call_send(
     mut _pb_s: grpc.ClientStream,
     _pb_req: SimpleRequest,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(simple_request_size(_pb_req))
     simple_request_encode(_pb_req, mut _pb_out)
     grpc.send(mut _pb_s, _pb_out)
@@ -38,7 +38,7 @@ pub fn benchmark_service_streaming_call_send(
 
 pub fn benchmark_service_streaming_call_next(
     mut _pb_s: grpc.ClientStream,
-) -> Result[Option[SimpleResponse], grpc.Status] waits {
+) -> Result[Option[SimpleResponse], grpc.Status] {
     match grpc.recv(mut _pb_s)? {
         Some(
             _pb_in,
@@ -58,14 +58,14 @@ pub fn benchmark_service_streaming_call_next(
 pub fn benchmark_service_streaming_from_client(
     _pb_ch: grpc.Channel,
     _pb_o: grpc.CallOptions,
-) -> Result[grpc.ClientStream, grpc.Status] waits {
+) -> Result[grpc.ClientStream, grpc.Status] {
     grpc.open(_pb_ch, "/grpc.testing.BenchmarkService/StreamingFromClient", _pb_o)
 }
 
 pub fn benchmark_service_streaming_from_client_send(
     mut _pb_s: grpc.ClientStream,
     _pb_req: SimpleRequest,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(simple_request_size(_pb_req))
     simple_request_encode(_pb_req, mut _pb_out)
     grpc.send(mut _pb_s, _pb_out)
@@ -73,7 +73,7 @@ pub fn benchmark_service_streaming_from_client_send(
 
 pub fn benchmark_service_streaming_from_client_finish(
     mut _pb_s: grpc.ClientStream,
-) -> Result[SimpleResponse, grpc.Status] waits {
+) -> Result[SimpleResponse, grpc.Status] {
     let _pb_in = grpc.close_and_recv(mut _pb_s)?
     Ok(
         simple_response_decode(
@@ -90,7 +90,7 @@ pub fn benchmark_service_streaming_from_server(
     _pb_ch: grpc.Channel,
     _pb_req: SimpleRequest,
     _pb_o: grpc.CallOptions,
-) -> Result[grpc.ClientStream, grpc.Status] waits {
+) -> Result[grpc.ClientStream, grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(simple_request_size(_pb_req))
     simple_request_encode(_pb_req, mut _pb_out)
     grpc.server_stream(_pb_ch, "/grpc.testing.BenchmarkService/StreamingFromServer", _pb_out, _pb_o)
@@ -98,7 +98,7 @@ pub fn benchmark_service_streaming_from_server(
 
 pub fn benchmark_service_streaming_from_server_next(
     mut _pb_s: grpc.ClientStream,
-) -> Result[Option[SimpleResponse], grpc.Status] waits {
+) -> Result[Option[SimpleResponse], grpc.Status] {
     match grpc.recv(mut _pb_s)? {
         Some(
             _pb_in,
@@ -118,14 +118,14 @@ pub fn benchmark_service_streaming_from_server_next(
 pub fn benchmark_service_streaming_both_ways(
     _pb_ch: grpc.Channel,
     _pb_o: grpc.CallOptions,
-) -> Result[grpc.ClientStream, grpc.Status] waits {
+) -> Result[grpc.ClientStream, grpc.Status] {
     grpc.open(_pb_ch, "/grpc.testing.BenchmarkService/StreamingBothWays", _pb_o)
 }
 
 pub fn benchmark_service_streaming_both_ways_send(
     mut _pb_s: grpc.ClientStream,
     _pb_req: SimpleRequest,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(simple_request_size(_pb_req))
     simple_request_encode(_pb_req, mut _pb_out)
     grpc.send(mut _pb_s, _pb_out)
@@ -133,7 +133,7 @@ pub fn benchmark_service_streaming_both_ways_send(
 
 pub fn benchmark_service_streaming_both_ways_next(
     mut _pb_s: grpc.ClientStream,
-) -> Result[Option[SimpleResponse], grpc.Status] waits {
+) -> Result[Option[SimpleResponse], grpc.Status] {
     match grpc.recv(mut _pb_s)? {
         Some(
             _pb_in,
@@ -151,29 +151,25 @@ pub fn benchmark_service_streaming_both_ways_next(
 }
 
 pub type BenchmarkServiceHandlers[S] {
-    unary_call: fn(S, SimpleRequest, grpc.Context) -> Result[SimpleResponse, grpc.Status] waits,
-    streaming_call: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
+    unary_call: fn(S, SimpleRequest, grpc.Context) -> Result[SimpleResponse, grpc.Status],
+    streaming_call: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
     streaming_from_client: fn(
         S,
         mut grpc.ServerStream,
         grpc.Context,
-    ) -> Result[SimpleResponse, grpc.Status] waits,
+    ) -> Result[SimpleResponse, grpc.Status],
     streaming_from_server: fn(
         S,
         SimpleRequest,
         mut grpc.ServerStream,
         grpc.Context,
-    ) -> Result[(), grpc.Status] waits,
-    streaming_both_ways: fn(
-        S,
-        mut grpc.ServerStream,
-        grpc.Context,
-    ) -> Result[(), grpc.Status] waits,
+    ) -> Result[(), grpc.Status],
+    streaming_both_ways: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
 }
 
 pub fn benchmark_service_streaming_call_receive(
     mut _pb_s: grpc.ServerStream,
-) -> Result[Option[SimpleRequest], grpc.Status] waits {
+) -> Result[Option[SimpleRequest], grpc.Status] {
     match grpc.receive(mut _pb_s)? {
         Some(
             _pb_in,
@@ -193,7 +189,7 @@ pub fn benchmark_service_streaming_call_receive(
 pub fn benchmark_service_streaming_call_reply(
     mut _pb_s: grpc.ServerStream,
     _pb_resp: SimpleResponse,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(simple_response_size(_pb_resp))
     simple_response_encode(_pb_resp, mut _pb_out)
     grpc.reply(mut _pb_s, _pb_out)
@@ -201,7 +197,7 @@ pub fn benchmark_service_streaming_call_reply(
 
 pub fn benchmark_service_streaming_from_client_receive(
     mut _pb_s: grpc.ServerStream,
-) -> Result[Option[SimpleRequest], grpc.Status] waits {
+) -> Result[Option[SimpleRequest], grpc.Status] {
     match grpc.receive(mut _pb_s)? {
         Some(
             _pb_in,
@@ -221,7 +217,7 @@ pub fn benchmark_service_streaming_from_client_receive(
 pub fn benchmark_service_streaming_from_server_reply(
     mut _pb_s: grpc.ServerStream,
     _pb_resp: SimpleResponse,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(simple_response_size(_pb_resp))
     simple_response_encode(_pb_resp, mut _pb_out)
     grpc.reply(mut _pb_s, _pb_out)
@@ -229,7 +225,7 @@ pub fn benchmark_service_streaming_from_server_reply(
 
 pub fn benchmark_service_streaming_both_ways_receive(
     mut _pb_s: grpc.ServerStream,
-) -> Result[Option[SimpleRequest], grpc.Status] waits {
+) -> Result[Option[SimpleRequest], grpc.Status] {
     match grpc.receive(mut _pb_s)? {
         Some(
             _pb_in,
@@ -249,7 +245,7 @@ pub fn benchmark_service_streaming_both_ways_receive(
 pub fn benchmark_service_streaming_both_ways_reply(
     mut _pb_s: grpc.ServerStream,
     _pb_resp: SimpleResponse,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     let mut _pb_out: Bytes = list.with_capacity(simple_response_size(_pb_resp))
     simple_response_encode(_pb_resp, mut _pb_out)
     grpc.reply(mut _pb_s, _pb_out)
@@ -260,7 +256,7 @@ pub fn benchmark_service_dispatch[S](
     _pb_state: S,
     mut _pb_s: grpc.ServerStream,
     _pb_ctx: grpc.Context,
-) -> Result[(), grpc.Status] waits {
+) -> Result[(), grpc.Status] {
     if _pb_ctx.path == "/grpc.testing.BenchmarkService/UnaryCall" {
         let _pb_call = _pb_h.unary_call
         let _pb_in = grpc.receive_one(mut _pb_s)?
@@ -308,7 +304,7 @@ pub fn benchmark_service_dispatch[S](
 
 pub fn benchmark_service_register[S](
     mut _pb_r: grpc.Router[S],
-    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status] waits,
+    _pb_serve: fn(S, mut grpc.ServerStream, grpc.Context) -> Result[(), grpc.Status],
 ) {
     grpc.stream_method(mut _pb_r, "/grpc.testing.BenchmarkService/UnaryCall", _pb_serve)
     grpc.stream_method(mut _pb_r, "/grpc.testing.BenchmarkService/StreamingCall", _pb_serve)
