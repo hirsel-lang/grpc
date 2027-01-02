@@ -35,10 +35,7 @@ pub fn serve[X: cross, S: shareable + send](
     while let Some(take seed) = list.pop(mut pending) {
         list.push(mut inputs, UnitSeed(clock, seed: take seed, make))
     }
-    let factory: fn(
-        take UnitSeed[X, S],
-        u64,
-    ) -> Option[(h2.conn.Options, grpc.App[S])] = make_app
+    let factory: fn(take UnitSeed[X, S], u64) -> Option[(h2.conn.Options, grpc.App[S])] = make_app
     h2_server.serve(
         take listeners,
         clock,

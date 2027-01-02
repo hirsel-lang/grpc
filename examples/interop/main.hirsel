@@ -133,11 +133,7 @@ fn full_duplex_call(
 
 /// Every TestService call passes here: the two echo metadata keys of the custom_metadata
 /// case are copied to the response before the typed handler runs.
-fn test_service(
-    app: App,
-    mut s: grpc.ServerStream,
-    ctx: grpc.Context,
-) -> Result[(), grpc.Status] {
+fn test_service(app: App, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] {
     for i in 0u64 .. list.len(ctx.metadata) {
         let key = ctx.metadata[i].0
         if key == "x-grpc-test-echo-initial" || key == "x-grpc-test-echo-trailing-bin" {
@@ -207,11 +203,7 @@ fn no_benchmark_reply(
 }
 
 /// The two methods grpc-go's own benchmark server implements.
-fn benchmark(
-    app: App,
-    mut s: grpc.ServerStream,
-    ctx: grpc.Context,
-) -> Result[(), grpc.Status] {
+fn benchmark(app: App, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] {
     grpc_testing.benchmark_service_dispatch(
         grpc_testing.BenchmarkServiceHandlers(
             unary_call: benchmark_unary,
@@ -305,10 +297,7 @@ type Seed: cross {
     bench: bool,
 }
 
-fn make_server(
-    take seed: Seed,
-    _index: u64,
-) -> Option[(grpc.ServerConfig, grpc.Router[App], App)] {
+fn make_server(take seed: Seed, _index: u64) -> Option[(grpc.ServerConfig, grpc.Router[App], App)] {
     let mut routes: grpc.Router[App] = grpc.router()
     grpc_testing.test_service_register(mut routes, test_service)
     grpc_testing.benchmark_service_register(mut routes, benchmark)

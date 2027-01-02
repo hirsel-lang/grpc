@@ -600,9 +600,7 @@ fn wants(f: h2.hpack.Fields, name: String, value: Bytes) -> Result[(), String] {
 
 // PROTOCOL-HTTP2 "HTTP2 Transport Mapping": RST_STREAM codes, at every point of a call.
 @test
-fn a_stream_reset_maps_by_its_code_at_every_point_of_a_call(
-    tasks: Tasks,
-) -> Result[(), String] {
+fn a_stream_reset_maps_by_its_code_at_every_point_of_a_call(tasks: Tasks) -> Result[(), String] {
     let world = law_world(tasks)
     // (RFC 9113 §7 code, the gRPC code the mapping table gives it).
     let rows: Inline[

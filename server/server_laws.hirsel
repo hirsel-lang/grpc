@@ -28,11 +28,7 @@ fn measure(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, grpc
 }
 
 /// Keeps every request message until the client half-closes.
-fn hoard(
-    state: Laws,
-    mut s: grpc.ServerStream,
-    ctx: grpc.Context,
-) -> Result[(), grpc.Status] {
+fn hoard(state: Laws, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] {
     let mut held: List[Bytes] = list.new()
     while let Some(take m) = grpc.receive(mut s)? {
         list.push(mut held, take m)
@@ -498,10 +494,7 @@ fn sixteen_large_calls_at_once_on_one_connection_all_finish(
 // The third call sends a quarter of its message and no more. It is refused
 // (RESOURCE_EXHAUSTED, 8), and every other call is answered.
 @test
-fn a_sender_that_stops_loses_the_room_others_wait_for(
-    tasks: Tasks,
-    n: Net,
-) -> Result[(), String] {
+fn a_sender_that_stops_loses_the_room_others_wait_for(tasks: Tasks, n: Net) -> Result[(), String] {
     let l = start_large(tasks, n, 16 * MIB)?
     let begun = host.mono_ns(l.world.clock)
     let got = calls_at_once(l, 8, page_bytes(4 * MIB), 5)?

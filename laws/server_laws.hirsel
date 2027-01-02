@@ -97,11 +97,7 @@ fn part_page(state: Laws, request: Bytes, ctx: grpc.Context) -> Result[Bytes, gr
 }
 
 /// Keeps every request message until the client half-closes.
-fn hoard(
-    state: Laws,
-    mut s: grpc.ServerStream,
-    ctx: grpc.Context,
-) -> Result[(), grpc.Status] {
+fn hoard(state: Laws, mut s: grpc.ServerStream, ctx: grpc.Context) -> Result[(), grpc.Status] {
     let mut held: List[Bytes] = list.new()
     while let Some(take m) = grpc.receive(mut s)? {
         list.push(mut held, take m)
@@ -445,9 +441,7 @@ fn sized(label: String, n: u64) -> String {
 // The same 65,536 bytes hold the request. A message the handler has no room for is the
 // client's RESOURCE_EXHAUSTED (8), and INTERNAL (13) is left for handlers that fail.
 @test
-fn a_request_the_handler_has_no_room_for_is_resource_exhausted(
-    tasks: Tasks,
-) -> Result[(), String] {
+fn a_request_the_handler_has_no_room_for_is_resource_exhausted(tasks: Tasks) -> Result[(), String] {
     let world = wide_law_world(tasks)
     // Refused by its declared length, though message_max allows it: no payload byte came,
     // and a server that waited for one would say the request was cut (13).
@@ -485,9 +479,7 @@ fn a_request_the_handler_has_no_room_for_is_resource_exhausted(
 
 // A handler that has used nearly all of its budget still ends with the status it earned.
 @test
-fn a_handler_that_has_used_its_room_still_sends_its_status(
-    tasks: Tasks,
-) -> Result[(), String] {
+fn a_handler_that_has_used_its_room_still_sends_its_status(tasks: Tasks) -> Result[(), String] {
     let world = wide_law_world(tasks)
     // Small messages the handler keeps until the next one does not fit.
     let mut many: Bytes = list.new()
@@ -520,9 +512,7 @@ fn a_handler_that_has_used_its_room_still_sends_its_status(
 }
 
 @test
-fn a_unary_call_is_answered_with_head_message_and_ok_trailers(
-    tasks: Tasks,
-) -> Result[(), String] {
+fn a_unary_call_is_answered_with_head_message_and_ok_trailers(tasks: Tasks) -> Result[(), String] {
     let world = law_world(tasks)
     let echo_head = request_head("POST", "/law.Echo/Call", "application/grpc", no_extra())
     full_response_is(
@@ -583,9 +573,7 @@ fn a_unary_call_is_answered_with_head_message_and_ok_trailers(
 }
 
 @test
-fn requests_the_protocol_refuses_get_the_protocols_answers(
-    tasks: Tasks,
-) -> Result[(), String] {
+fn requests_the_protocol_refuses_get_the_protocols_answers(tasks: Tasks) -> Result[(), String] {
     let world = law_world(tasks)
     // Another content type: HTTP 415.
     let plain = request_head("POST", "/law.Echo/Call", "text/plain", no_extra())

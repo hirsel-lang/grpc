@@ -150,20 +150,19 @@ fn metadata_of(f: h2.hpack.Fields) -> Option[List[(String, Bytes)]] {
 /// The status in a final HEADERS (trailers, or a trailers-only response). grpc-status is
 /// authoritative; without it a clean end is INTERNAL.
 fn trailer_status(f: h2.hpack.Fields) -> Status {
-    let number = match field(f, b"grpc-status") {
-        None => return text(Internal, "the stream ended without grpc-status"),
-        Some(v) => match decimal(v) {
-            Some(n) => n,
-            None => return text(Internal, "malformed grpc-status"),
-        },
+    let Some(v) = field(f, b"grpc-status") else {
+        return text(Internal, "the stream ended without grpc-status")
     }
-    let message = match field(f, b"grpc-message") {
-        Some(v) => wire.decode_message(v),
-        None => string.new(),
+    let Some(number) = decimal(v) else {
+        return text(Internal, "malformed grpc-status")
     }
-    let metadata = match metadata_of(f) {
-        Some(take md) => take md,
-        None => return text(Internal, "malformed binary metadata in trailers"),
+    let message = if let Some(v) = field(f, b"grpc-message") {
+        wire.decode_message(v)
+    } else {
+        string.new()
+    }
+    let Some(take metadata) = metadata_of(f) else {
+        return text(Internal, "malformed binary metadata in trailers")
     }
     let code = if number > 16 {
         Unknown
@@ -182,23 +181,21 @@ fn head_status(f: h2.hpack.Fields, end_stream: bool) -> Option[Status] {
             return Some(trailer_status(f))
         }
     }
-    let http = match field(f, b":status") {
-        Some(v) => match decimal(v) {
-            Some(n) => n,
-            None => return Some(text(Internal, "malformed :status")),
-        },
-        None => return Some(text(Internal, "response without :status")),
+    let Some(v) = field(f, b":status") else {
+        return Some(text(Internal, "response without :status"))
+    }
+    let Some(http) = decimal(v) else {
+        return Some(text(Internal, "malformed :status"))
     }
     if http != 200 {
         let mut message = string.from("HTTP status ")
         std.string.push_uint(mut message, http, 10, 0, '0')
         return Some(text(wire.http_code(http), message))
     }
-    let grpc_type = match field(f, b"content-type") {
-        Some(v) => is_grpc_content_type(v),
-        None => false,
+    let Some(ct) = field(f, b"content-type") else {
+        return Some(text(Unknown, "the response is not application/grpc"))
     }
-    if !grpc_type {
+    if !is_grpc_content_type(ct) {
         return Some(text(Unknown, "the response is not application/grpc"))
     }
     if end_stream {
@@ -395,9 +392,10 @@ fn pull(mut s: ClientStream) -> Result[Option[Bytes], Status] {
         // The piece before has been read, and may leave no room for the next one.
         s.data = list.new()
         s.at = 0
-        let piece = match s.stream {
-            Some(stream) => h2.conn.next(stream),
-            None => Error(Closed),
+        let piece = if let Some(stream) = s.stream {
+            h2.conn.next(stream)
+        } else {
+            Error(Closed)
         }
         match take piece {
             Ok(Head(f, end_stream)) => {
@@ -409,17 +407,15 @@ fn pull(mut s: ClientStream) -> Result[Option[Bytes], Status] {
                         }
                     }
                     s.head_seen = true
-                    match head_status(f, end_stream) {
-                        Some(take st) => end_with(mut s, take st),
-                        None => match metadata_of(f) {
-                            Some(take md) => {
-                                s.headers = take md
-                            },
-                            None => end_with(
-                                mut s,
-                                text(Internal, "malformed binary metadata in the response head"),
-                            ),
-                        },
+                    if let Some(take st) = head_status(f, end_stream) {
+                        end_with(mut s, take st)
+                    } else if let Some(take md) = metadata_of(f) {
+                        s.headers = take md
+                    } else {
+                        end_with(
+                            mut s,
+                            text(Internal, "malformed binary metadata in the response head"),
+                        )
                     }
                 } else {
                     end_with(mut s, text(Internal, "a second response head"))
@@ -484,18 +480,15 @@ pub fn cancel(take s: ClientStream) {
 /// rule).
 pub fn close_and_recv(mut s: ClientStream) -> Result[Bytes, Status] {
     close_send(mut s)?
-    let response = match recv(mut s)? {
-        Some(take m) => take m,
-        None => return Error(text(Internal, "the call ended without a response message")),
+    let Some(take response) = recv(mut s)? else {
+        return Error(text(Internal, "the call ended without a response message"))
     }
-    match recv(mut s)? {
-        None => Ok(take response),
-        Some(_) => {
-            let st = text(Internal, "the call returned more than one response message")
-            end_with(mut s, clone(st))
-            Error(take st)
-        },
+    if option.is_some(recv(mut s)?) {
+        let st = text(Internal, "the call returned more than one response message")
+        end_with(mut s, clone(st))
+        return Error(take st)
     }
+    Ok(take response)
 }
 
 /// Opens a call and sends its one request: the responses are read with recv.
@@ -516,12 +509,7 @@ pub fn server_stream(
 }
 
 /// One request, exactly one response.
-pub fn unary(
-    ch: Channel,
-    path: String,
-    request: Bytes,
-    o: CallOptions,
-) -> Result[Bytes, Status] {
+pub fn unary(ch: Channel, path: String, request: Bytes, o: CallOptions) -> Result[Bytes, Status] {
     let mut s = open(ch, path, o)?
     if let Error(st) = send(mut s, request) {
         if st.code != Ok {
