@@ -20,8 +20,8 @@ jobs:
   laws:
     uses: hirsel-lang/.github/.github/workflows/package-laws.yml@2539bbe784d09a2adb3938eebacefaf711d8a0f7
     with:
-      seed: bootstrap-3da3a31e
-      seed-sha256: 38ce7ee2a841f5fd6c06a56ecbab89a44ad86c6f8722be8b5c1e13662b367252
+      seed: bootstrap-de549aea
+      seed-sha256: f5fd260944fcc4983cb5f7dc2e37b1dd50940adbcf2d210cf785aa9cec512a1c
       tests: |
         . --grant Tasks --grant Net
         server --grant Tasks --grant Net
@@ -60,8 +60,8 @@ jobs:
   released-toolchain:
     uses: hirsel-lang/.github/.github/workflows/released-toolchain.yml@2539bbe784d09a2adb3938eebacefaf711d8a0f7
     with:
-      seed: bootstrap-3da3a31e
-      seed-sha256: 38ce7ee2a841f5fd6c06a56ecbab89a44ad86c6f8722be8b5c1e13662b367252
+      seed: bootstrap-de549aea
+      seed-sha256: f5fd260944fcc4983cb5f7dc2e37b1dd50940adbcf2d210cf785aa9cec512a1c
       package-paths: |
         .
         server
@@ -83,8 +83,8 @@ jobs:
           persist-credentials: false
       - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@2539bbe784d09a2adb3938eebacefaf711d8a0f7
         with:
-          seed: bootstrap-3da3a31e
-          sha256: 38ce7ee2a841f5fd6c06a56ecbab89a44ad86c6f8722be8b5c1e13662b367252
+          seed: bootstrap-de549aea
+          sha256: f5fd260944fcc4983cb5f7dc2e37b1dd50940adbcf2d210cf785aa9cec512a1c
       - name: Run the packed consumer and check its authority
         run: |
           cp -r source/examples/consumer consumer
@@ -110,8 +110,8 @@ jobs:
           persist-credentials: false
       - uses: hirsel-lang/.github/.github/actions/setup-hirsel-direct@2539bbe784d09a2adb3938eebacefaf711d8a0f7
         with:
-          seed: bootstrap-3da3a31e
-          sha256: 38ce7ee2a841f5fd6c06a56ecbab89a44ad86c6f8722be8b5c1e13662b367252
+          seed: bootstrap-de549aea
+          sha256: f5fd260944fcc4983cb5f7dc2e37b1dd50940adbcf2d210cf785aa9cec512a1c
       - uses: hirsel-lang/.github/.github/actions/hirsel-package-store@2539bbe784d09a2adb3938eebacefaf711d8a0f7
       - name: Keep the proto checkout
         run: cp -R . "$RUNNER_TEMP/proto"
